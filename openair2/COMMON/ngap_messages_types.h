@@ -31,6 +31,7 @@
 #define NGAP_UE_CTXT_MODIFICATION_FAIL(mSGpTR)  (mSGpTR)->ittiMsg.ngap_ue_ctxt_modification_fail
 #define NGAP_PDUSESSION_SETUP_RESP(mSGpTR)           (mSGpTR)->ittiMsg.ngap_pdusession_setup_resp
 #define NGAP_PDUSESSION_MODIFY_RESP(mSGpTR)           (mSGpTR)->ittiMsg.ngap_pdusession_modify_resp
+#define NGAP_MBS_DISTRIBUTION_REQ(mSGpTR)             (mSGpTR)->ittiMsg.ngap_mbs_distribution_req
 
 #define NGAP_DOWNLINK_NAS(mSGpTR)               (mSGpTR)->ittiMsg.ngap_downlink_nas
 #define NGAP_INITIAL_CONTEXT_SETUP_REQ(mSGpTR)  (mSGpTR)->ittiMsg.ngap_initial_context_setup_req
@@ -1030,6 +1031,14 @@ typedef struct ngap_pdusession_modify_resp_s {
   uint16_t nb_of_pdusessions_failed;
   pdusession_failed_t pdusessions_failed[NR_MAX_NB_PDU_SESSIONS];
 } ngap_pdusession_modify_resp_t;
+
+/* RRC -> NGAP: the shared NG-U transport of a multicast MBS session, set up with the session's first member in the
+ * gNB and released with its last (TS 38.413 clause 8.18). The MRB is the session's, for the tunnel to deliver to. */
+typedef struct ngap_mbs_distribution_req_s {
+  uint8_t tmgi[6];
+  long mrb_id;
+  bool release;
+} ngap_mbs_distribution_req_t;
 
 typedef struct ngap_pdusession_release_command_s {
   /* AMF UE id  */

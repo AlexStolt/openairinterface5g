@@ -18,4 +18,7 @@ int ngap_gNB_handle_message(sctp_assoc_t assoc_id, int32_t stream, const uint8_t
 
 bool ngap_gNB_mbs_broadcast_release_local(void);
 
+struct ngap_mbs_distribution_req_s;
+int ngap_gNB_mbs_distribution_req(instance_t instance, const struct ngap_mbs_distribution_req_s *req);
+
 #endif /* NGAP_GNB_HANDLERS_H_ */

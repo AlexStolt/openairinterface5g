@@ -1146,7 +1146,8 @@ bool nr_pdcp_mbs_broadcast_deliver(protocol_ctxt_t *ctxt_pP,
                                    const bool rqi,
                                    const int pdusession_id)
 {
-  /* the MRB of the session, registered with the TEID of its tunnel */
+  /* the MRB of the session, registered with the TEID of its tunnel; NR_PDCP_MBS_MULTICAST_KEY() of it for a
+   * multicast session */
   const int mrb_id = pdusession_id;
   ue_id_t context = 0;
   pthread_mutex_lock(&mbs_bc_lock);
@@ -1158,7 +1159,7 @@ bool nr_pdcp_mbs_broadcast_deliver(protocol_ctxt_t *ctxt_pP,
     LOG_D(PDCP, "MBS: broadcast payload for MRB %d with no PDCP context to put it on yet\n", mrb_id);
     return false;
   }
-  return nr_pdcp_mrb_data_req(context, mrb_id, sdu_buffer, sdu_buffer_size);
+  return nr_pdcp_mrb_data_req(context, NR_PDCP_MBS_KEY_MRB(mrb_id), sdu_buffer, sdu_buffer_size);
 }
 
 bool nr_pdcp_data_req_drb(protocol_ctxt_t *ctxt_pP,

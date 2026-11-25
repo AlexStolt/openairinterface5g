@@ -1578,8 +1578,10 @@ void multicast_ue_join(const f1ap_multicast_ue_join_t *req)
           req->tmgi[0], req->tmgi[1], req->tmgi[2], req->tmgi[3], req->tmgi[4], req->tmgi[5],
           g_rnti, req->mrb_id);
     /* The session's MRB. As for broadcast, it lands here because its PDCP
-     * context is derived from the G-RNTI the MAC just allocated. */
+     * context is derived from the G-RNTI the MAC just allocated; and so does
+     * telling the session's shared NG-U tunnel where to deliver. */
     nr_pdcp_add_mrb(true, NR_PDCP_MBS_CONTEXT_ID(g_rnti), req->mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
+    nr_pdcp_mbs_set_context(NR_PDCP_MBS_CONTEXT_ID(g_rnti), NR_PDCP_MBS_MULTICAST_KEY(req->mrb_id));
   }
   if (!joined)
     LOG_E(NR_MAC, "MBS: UE %04x cannot join the multicast group G-RNTI %04x\n", req->gNB_DU_ue_id, g_rnti);
@@ -1605,11 +1607,13 @@ void multicast_ue_leave(const f1ap_multicast_ue_leave_t *req)
   }
   nr_mac_leave_mbs_member(mac, group, UE);
   const rnti_t g_rnti = group->g_rnti;
+  const int mrb_id = group->config.mrb_id;
   const bool empty = group->num_members == 0 && group->num_pending == 0;
   if (empty)
     nr_mac_release_mbs_group(mac, g_rnti);
   NR_SCHED_UNLOCK(&mac->sched_lock);
   if (empty) {
+    nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
     nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(g_rnti));
     LOG_A(NR_MAC,
           "MBS: last member left, multicast group for TMGI %02x%02x%02x%02x%02x%02x on G-RNTI %04x released\n",
