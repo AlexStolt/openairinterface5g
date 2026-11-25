@@ -6,8 +6,9 @@ Use the deployment of doc/MBS_Tutorial.md, whose gNB has the MBS_TEST adapter
 (join_ues = 1), create the broadcast session at the core, and wait for all three
 UEs to announce it and to join the multicast group. The broadcast session is
 scheduled with DCI format 4_0, the multicast group with the adapter's format.
-Twenty packets are sent on each, interleaved, and every UE must deliver all forty
-on oaitun_ue1, where both sessions end up.
+Twenty packets are sent on each, interleaved, and every UE must deliver all forty:
+the broadcast session's on its broadcast interface oaimbs_ue1, the multicast
+group's on oaitun_ue1, the interface of the PDU session it is associated with.
 """
 
 import argparse
@@ -27,7 +28,10 @@ def logs(container):
 
 
 def received():
-    return [int(docker("exec", f"mbs-ue{n}", "cat", "/sys/class/net/oaitun_ue1/statistics/rx_packets")) for n in (1, 2, 3)]
+    def rx(n, interface):
+        return int(docker("exec", f"mbs-ue{n}", "cat", f"/sys/class/net/{interface}/statistics/rx_packets"))
+
+    return [rx(n, "oaitun_ue1") + rx(n, "oaimbs_ue1") for n in (1, 2, 3)]
 
 
 def main():

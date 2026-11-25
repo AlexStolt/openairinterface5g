@@ -267,12 +267,15 @@ application sends to: the core distributes the session to a group of its own.
 
 ## Send broadcast traffic and watch it arrive
 
-What a UE receives on the group is written to `oaitun_ue1`, so counting the
-packets the interface took in is enough. Read the counter before sending:
+What a UE receives on a broadcast session is written to its broadcast
+interface, `oaimbs_ue1` (address 169.254.0.1, link-local and not routed): a
+broadcast session belongs to no PDU session, so it does not go to
+`oaitun_ue1`. Counting the packets the interface took in is enough. Read the
+counter before sending:
 
 ```bash
 for n in 1 2 3; do
-  docker exec mbs-ue$n cat /sys/class/net/oaitun_ue1/statistics/rx_packets > /tmp/ue$n.before
+  docker exec mbs-ue$n cat /sys/class/net/oaimbs_ue1/statistics/rx_packets > /tmp/ue$n.before
 done
 ```
 
@@ -289,7 +292,7 @@ Count what each UE received:
 
 ```bash
 for n in 1 2 3; do
-  after=$(docker exec mbs-ue$n cat /sys/class/net/oaitun_ue1/statistics/rx_packets)
+  after=$(docker exec mbs-ue$n cat /sys/class/net/oaimbs_ue1/statistics/rx_packets)
   echo "ue$n: $((after - $(cat /tmp/ue$n.before))) of 20"
 done
 ```
@@ -325,7 +328,8 @@ python3 ci-scripts/tests/mbs-broadcast-multicast.py --dci-format 42
 ```
 
 It sends twenty packets on each, interleaved, and expects 40 of 40 on every
-UE, as both sessions end up on `oaitun_ue1`. The gNB statistics count 20 more
+UE, the broadcast session's on `oaimbs_ue1` and the multicast group's on
+`oaitun_ue1`. The gNB statistics count 20 more
 transmissions for each of the two.
 
 ## Release the session
@@ -393,7 +397,6 @@ MCCH-Message and SIB20 the gNB encodes.
   the multicast part of UE Context Modification (TS 38.473) are not
   implemented. NACK-only HARQ-ACK, PTM retransmissions and a CFR smaller than
   the BWP (TS 38.213 §18) are not either.
-* **The UE delivers what it receives to the interface of its first PDU
-  session**, broadcast and multicast alike, as it has no interface for MBS
-  sessions. A UE that never had a PDU session receives a broadcast session but
-  has nowhere to deliver it.
+* **An OAI UE whose registration is rejected stops reading system
+  information**, so it does not find a broadcast session either, although
+  the broadcast interface needs no registration.
