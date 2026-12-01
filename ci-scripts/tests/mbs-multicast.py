@@ -53,9 +53,17 @@ def create_session():
 
 
 def ue_command(n, command):
+    """Sends a command to the UE's telnet server and reads its answer, so that the connection is closed cleanly"""
     with socket.create_connection((UE_TELNET[n], 9090), timeout=5) as s:
         s.sendall((command + "\n").encode())
         time.sleep(1)
+        s.settimeout(0.5)
+        try:
+            while s.recv(4096):
+                pass
+        except socket.timeout:
+            pass
+        s.shutdown(socket.SHUT_RDWR)
 
 
 def main():
