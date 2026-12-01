@@ -101,6 +101,7 @@ void ngap_handle_ng_setup_message(ngap_gNB_amf_data_t *amf_desc_p, int sctp_shut
       }
       /* Release UE context and start reconnection process*/
       ngap_release_ues_for_amf(amf_desc_p);
+      ngap_gNB_mbs_distribution_reset();
 
       /* If there are no more associated AMF, inform gNB app */
       if (amf_desc_p->ngap_gNB_instance->ngap_amf_associated_nb == 0) {
@@ -1904,6 +1905,26 @@ static int mbs_mc_dist_find(const uint8_t *tmgi)
 /* the E1 identity of a multicast session's user plane: apart from the broadcast ones, which count from 1 */
 #define MBS_MC_E1AP_ID(mrb_id) (0x100 + (uint32_t)(mrb_id))
 
+static void mbs_mc_dist_release_user_plane(int k)
+{
+  const gNB_RRC_INST *rrc = RC.nrrrc[0];
+  if (mbs_mc_dist[k].up && rrc != NULL && rrc->cucp_cuup.bc_bearer_context_release != NULL)
+    rrc->cucp_cuup.bc_bearer_context_release(MBS_MC_E1AP_ID(mbs_mc_dist[k].mrb_id));
+  mbs_mc_dist[k].used = false;
+  mbs_mc_dist[k].up = false;
+}
+
+/* The AMF is gone: every shared delivery it set up is gone with it, in the 5GC as here. The UEs are released too
+ * (ngap_release_ues_for_amf()), and the next member of a session asks for its shared delivery anew. */
+void ngap_gNB_mbs_distribution_reset(void)
+{
+  for (int k = 0; k < MBS_MC_DIST_MAX; k++)
+    if (mbs_mc_dist[k].used) {
+      NGAP_INFO("MBS: N2 lost, shared delivery of a multicast session released locally\n");
+      mbs_mc_dist_release_user_plane(k);
+    }
+}
+
 static void fill_mbs_session_id(NGAP_MBS_SessionID_t *sid, const uint8_t *tmgi)
 {
   OCTET_STRING_fromBuf(&sid->tMGI, (const char *)tmgi, 6);
@@ -1913,23 +1934,21 @@ int ngap_gNB_mbs_distribution_req(instance_t instance, const ngap_mbs_distributi
 {
   ngap_gNB_instance_t *ngap_gNB_instance_p = ngap_gNB_get_instance(instance);
   DevAssert(ngap_gNB_instance_p != NULL);
-  ngap_gNB_amf_data_t *amf_desc_p = ngap_gNB_get_AMF_from_instance(ngap_gNB_instance_p);
-  if (amf_desc_p == NULL) {
-    NGAP_ERROR("MBS: no AMF for the distribution %s\n", req->release ? "release" : "setup");
-    return -1;
-  }
 
   int k = mbs_mc_dist_find(req->tmgi);
   if (req->release) {
-    /* the user plane goes first, so that nothing arrives for a session the gNB no longer transmits */
-    if (k >= 0) {
-      const gNB_RRC_INST *rrc = RC.nrrrc[0];
-      if (mbs_mc_dist[k].up && rrc != NULL && rrc->cucp_cuup.bc_bearer_context_release != NULL)
-        rrc->cucp_cuup.bc_bearer_context_release(MBS_MC_E1AP_ID(mbs_mc_dist[k].mrb_id));
-      mbs_mc_dist[k].used = false;
-      mbs_mc_dist[k].up = false;
-    }
-  } else if (k < 0) {
+    /* the user plane goes first, so that nothing arrives for a session the gNB no longer transmits; with no AMF to
+     * tell, or a shared delivery the gNB does not hold any more, that is all */
+    if (k < 0)
+      return 0;
+    mbs_mc_dist_release_user_plane(k);
+  }
+  ngap_gNB_amf_data_t *amf_desc_p = ngap_gNB_get_AMF_from_instance(ngap_gNB_instance_p);
+  if (amf_desc_p == NULL || amf_desc_p->state != NGAP_GNB_STATE_CONNECTED) {
+    NGAP_ERROR("MBS: no AMF for the distribution %s\n", req->release ? "release" : "setup");
+    return -1;
+  }
+  if (!req->release && k < 0) {
     k = 0;
     while (k < MBS_MC_DIST_MAX && mbs_mc_dist[k].used)
       k++;

@@ -20,5 +20,6 @@ bool ngap_gNB_mbs_broadcast_release_local(void);
 
 struct ngap_mbs_distribution_req_s;
 int ngap_gNB_mbs_distribution_req(instance_t instance, const struct ngap_mbs_distribution_req_s *req);
+void ngap_gNB_mbs_distribution_reset(void);
 
 #endif /* NGAP_GNB_HANDLERS_H_ */

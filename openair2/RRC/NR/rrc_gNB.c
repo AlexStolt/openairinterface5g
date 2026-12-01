@@ -2968,9 +2968,22 @@ static void rrc_delete_ue_data(gNB_RRC_UE_t *UE)
     rrc_gnb_free_nrdc(UE);
 }
 
+/* The UE is no longer a member of its multicast sessions in this gNB: released to RRC_IDLE, lost, or handed over to
+ * another gNB. The last member of a session gives its shared delivery back (TS 23.247 clause 7.2.2.4). Once only: the
+ * memberships are forgotten, as the UE's group memberships at the DU go with its context there. */
+void rrc_gNB_mbs_leave_all(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
+{
+  FOR_EACH_SEQ_ARR(rrc_pdu_session_param_t *, session, &UE->pduSessions) {
+    for (int k = 0; k < session->nb_mbs_sessions; k++)
+      rrc_gNB_mbs_distribution(rrc, session->mbs_sessions[k].tmgi, -1);
+    session->nb_mbs_sessions = 0;
+  }
+}
+
 void rrc_remove_ue(gNB_RRC_INST *rrc, rrc_gNB_ue_context_t *ue_context_p)
 {
   gNB_RRC_UE_t *UE = &ue_context_p->ue_context;
+  rrc_gNB_mbs_leave_all(rrc, UE);
   /* we call nr_pdcp_remove_UE() in the handler of E1 bearer release, but if we
    * are in E1, we also need to free the UE in the CU-CP, so call it twice to
    * cover all cases */
@@ -4207,6 +4220,8 @@ void rrc_gNB_generate_RRCRelease(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
   int size = do_NR_RRCRelease(buffer, NR_RRC_BUF_SIZE, rrc_gNB_get_next_transaction_identifier(rrc->module_id));
 
   LOG_UE_DL_EVENT(UE, "Send RRC Release\n");
+  /* the UE leaves RRC_CONNECTED, and with it the multicast sessions of this gNB */
+  rrc_gNB_mbs_leave_all(rrc, UE);
   f1_ue_data_t ue_data = cu_get_f1_ue_data(UE->rrc_ue_id);
   RETURN_IF_INVALID_ASSOC_ID(ue_data.du_assoc_id);
   int srbid = 1;

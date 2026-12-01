@@ -1305,7 +1305,7 @@ long mbs_multicast_mrb_id(const uint8_t *tmgi)
 /* The members of each multicast session in this gNB. The first one asks the 5GC for the session's shared NG-U
  * transport (TS 23.247 V18.8.0 clause 7.2.1.4, Distribution Setup), the last one to leave gives it back (clause
  * 7.2.2.4, Distribution Release). */
-static void rrc_gNB_mbs_distribution(gNB_RRC_INST *rrc, const uint8_t *tmgi, int delta)
+void rrc_gNB_mbs_distribution(gNB_RRC_INST *rrc, const uint8_t *tmgi, int delta)
 {
   static struct {
     uint8_t tmgi[6];
