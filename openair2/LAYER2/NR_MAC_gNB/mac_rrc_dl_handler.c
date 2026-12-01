@@ -1412,14 +1412,48 @@ void positioning_measurement_request(const f1ap_positioning_measurement_req_t *r
   NR_SCHED_UNLOCK(&mac->sched_lock);
 }
 
-/* The LCID of a new MBS group's MTCH: one no other group of the cell uses, from 32 down. The UE keeps one RLC entity
- * per LCID for all its MBS sessions, so two sessions on one LCID would be mixed up there. 0 if none is left. */
+static uint64_t mbs_now_ms(void)
+{
+  struct timespec t;
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return (uint64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+/* How long the MTCH LCID of a released broadcast session is held back. A UE learns of the release from the MCCH, which
+ * changes only from the next modification period on (TS 38.331 §5.9.1.3) and is read within that period; until then it
+ * still holds the session's RLC entity on the LCID. Three modification periods cover both, with a period to spare. */
+#define MBS_LCID_HOLD_MS (3 * NR_MCCH_MODIFICATION_PERIOD_RF * 10)
+
+/* The MTCH LCID of a released broadcast session is held back, so that no new group gets it while UEs may still have
+ * the session on it */
+static void mbs_hold_lcid(nr_cell_sched_t *cell, int lcid)
+{
+  const uint64_t now = mbs_now_ms();
+  int k = 0;
+  for (int i = 0; i < (int)sizeofArray(cell->mbs_lcid_hold); i++) {
+    if (cell->mbs_lcid_hold[i].until_ms <= now || cell->mbs_lcid_hold[i].lcid == lcid) {
+      k = i;
+      break;
+    }
+    if (cell->mbs_lcid_hold[i].until_ms < cell->mbs_lcid_hold[k].until_ms)
+      k = i;
+  }
+  cell->mbs_lcid_hold[k].lcid = lcid;
+  cell->mbs_lcid_hold[k].until_ms = now + MBS_LCID_HOLD_MS;
+}
+
+/* The LCID of a new MBS group's MTCH: one no other group of the cell uses, nor a broadcast session released too
+ * recently for the UEs to know (mbs_hold_lcid()), from 32 down. The UE keeps one RLC entity per LCID for all its MBS
+ * sessions, so two sessions on one LCID would be mixed up there. 0 if none is left. */
 static logical_chan_id_t mbs_free_lcid(const gNB_MAC_INST *mac, const nr_cell_sched_t *cell)
 {
+  const uint64_t now = mbs_now_ms();
   for (logical_chan_id_t lcid = 32; lcid >= 4; lcid--) {
     bool used = false;
     for (nr_mbs_group_t *const *g = mac->UE_info.mbs_group_list; *g != NULL && !used; g++)
       used = (*g)->cell == cell && (*g)->config.lcid == lcid;
+    for (int i = 0; i < (int)sizeofArray(cell->mbs_lcid_hold) && !used; i++)
+      used = cell->mbs_lcid_hold[i].lcid == lcid && cell->mbs_lcid_hold[i].until_ms > now;
     if (!used)
       return lcid;
   }
@@ -1508,6 +1542,7 @@ void broadcast_context_release(const f1ap_broadcast_ctx_release_t *req)
   const rnti_t g_rnti = group->g_rnti;
   const int mrb_id = group->config.mrb_id;
   nr_cell_sched_t *cell = group->cell;
+  mbs_hold_lcid(cell, group->config.lcid);
   nr_mac_release_mbs_group(mac, g_rnti);
   nr_mac_update_mcch(cell, false);
   NR_SCHED_UNLOCK(&mac->sched_lock);
