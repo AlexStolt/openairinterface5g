@@ -177,7 +177,7 @@ a code change, build `ran-build` and both images again.
 ## Start everything
 
 ```bash
-cd ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
+cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
 docker compose up -d
 ```
 
@@ -206,19 +206,23 @@ docker exec mbs-cn curl -s --http2-prior-knowledge -X POST \
   127.0.0.4:7777/nmbsmf-mbssession/v1/mbs-sessions
 ```
 
-The gNB log now shows the session arriving and the group being created. The
-multicast group has LCID 32, so the session gets the next free one:
+The gNB log now shows the session arriving and the group being created, with
+the first free MTCH LCID, 32:
+
+```bash
+docker logs mbs-gnb 2>&1 | grep -E "Broadcast session|MBS: broadcast bearer|joined group|listening for the broadcast|PTM RLC entity|added MBS broadcast session|added MRB"
+```
 
 ```
-[NGAP]   Broadcast session setup: TMGI bed4da99f907 (6 octets)
-[NGAP]   Broadcast session user plane: group 239.0.0.4 source 192.168.77.10 C-TEID 0x00002b17
+[NGAP]   Broadcast session setup: TMGI 53016499f907 (6 octets)
+[NGAP]   Broadcast session user plane: group 232.0.0.4 source 192.168.77.10 C-TEID 0x000043ef
 [NGAP]   Broadcast session setup acknowledged
-[E1AP]   MBS: broadcast bearer context for TMGI bed4da99f907, MRB 1, SST 1
-[GTPU]   MBS: joined group 239.0.0.4 from 192.168.77.10 on 192.168.77.101, port 2152
-[GTPU]   MBS: listening for the broadcast session on TEID 0x2b17
-[RLC]    fb30: added PTM RLC entity of MRB 1 on LCID 31
-[NR_MAC] added MBS broadcast session G-RNTI fb30: LCID 31, HARQ feedback disabled, PTM HARQ processes 0x0000, DCI 4_0
-[PDCP]   10000fb30: added MRB 1 (SN size 12)
+[E1AP]   MBS: broadcast bearer context for TMGI 53016499f907, MRB 1, SST 1
+[GTPU]   MBS: joined group 232.0.0.4 from 192.168.77.10 on 192.168.77.101, port 2152
+[GTPU]   MBS: listening for the broadcast session on TEID 0x43ef
+[RLC]    9329: added PTM RLC entity of MRB 1 on LCID 32
+[NR_MAC] added MBS broadcast session G-RNTI 9329: LCID 32, HARQ feedback disabled, PTM HARQ processes 0x0000, DCI 4_0
+[PDCP]   100009329: added MRB 1 (SN size 12)
 ```
 
 Nothing is sent to the UEs for it. The gNB puts it on the MCCH from the next
@@ -228,9 +232,10 @@ log:
 
 ```
 [NR_RRC] MBS: MCCH acquired
-[RLC]    0000: added PTM RLC entity of MRB 31 on LCID 31
-[PDCP]   0: added MRB 31 (SN size 12)
-[NR_RRC] MBS: broadcast session with service ID bed4da announced on G-RNTI fb30, MTCH on LCID 31
+[RLC]    0000: added PTM RLC entity of MRB 32 on LCID 32
+[NR_RRC] MBS: broadcast sessions are delivered on oaimbs_ue1 (169.254.0.1)
+[PDCP]   0: added MRB 32 (SN size 12)
+[NR_RRC] MBS: broadcast session with service ID 530164 announced on G-RNTI 9329, MTCH on LCID 32
 ```
 
 Wait for this last line on all three UEs before sending:
@@ -239,7 +244,7 @@ Wait for this last line on all three UEs before sending:
 for n in 1 2 3; do docker logs mbs-ue$n 2>&1 | grep "broadcast session with service ID"; done
 ```
 
-Note the group address the core chose (`239.0.0.4` above) is not the one the
+Note the group address the core chose (`232.0.0.4` above) is not the one the
 application sends to: the core distributes the session to a group of its own.
 
 ## Send broadcast traffic and watch it arrive
@@ -289,7 +294,7 @@ The gNB counts what it sent in its periodic statistics, and does so with no
 UE in the cell as well:
 
 ```
-MBS broadcast session G-RNTI fb30: 20 PTM transmissions, 460 bytes, MCS 9
+MBS broadcast session G-RNTI 9329: 20 PTM transmissions, 460 bytes, MCS 9
 ```
 
 ## Multicast
@@ -322,6 +327,13 @@ echo "ciUE mbs_join $TMGI" | nc -q1 192.168.78.201 9090
 echo "ciUE mbs_join $TMGI" | nc -q1 192.168.78.202 9090
 ```
 
+Each UE confirms, with its telnet prompt after it:
+
+```
+UE 0 asked to join multicast MBS session TMGI a018ad99f907
+softmodem_5Gue>
+```
+
 With the first member, the gNB creates the group and asks the core for the
 session's data:
 
@@ -329,7 +341,11 @@ session's data:
 docker logs mbs-gnb 2>&1 | grep -E "multicast group for TMGI|[Dd]istribution setup"
 ```
 
-MULTICAST_GNB_LOG
+```
+[NR_MAC] MBS: multicast group for TMGI a018ad99f907 on G-RNTI 1782, MRB 2
+[NGAP]   MBS: distribution setup request for multicast session a018ad99f907
+[NGAP]   Distribution setup response: shared NG-U transport on 232.0.0.5 from 192.168.77.10, TEID 0xfacb
+```
 
 Count on `oaitun_ue1` this time: a multicast session is associated with the
 PDU session of each member. Send twenty packets and compare:
@@ -392,7 +408,11 @@ sleep 3
 docker logs mbs-gnb 2>&1 | grep -E "last member|[Dd]istribution release"
 ```
 
-LEAVE_GNB_LOG
+```
+[NR_MAC] MBS: last member left, multicast group for TMGI a018ad99f907 on G-RNTI 1782 released
+[NGAP]   MBS: distribution release request for multicast session a018ad99f907
+[NGAP]   Distribution release response
+```
 
 The same happens when the last member's UE is released by the gNB rather than
 leaving.
@@ -412,9 +432,9 @@ every UE stops receiving it when it reads the changed MCCH:
 
 ```
 [NGAP]   Broadcast Session Release initiating message
-[E1AP]   MBS: broadcast user plane released, TEID 0x2b17
-[NR_MAC] MBS: broadcast session for TMGI bed4da99f907 released, G-RNTI fb30
-[NR_RRC] MBS: broadcast session with MTCH on LCID 31 not announced anymore
+[E1AP]   MBS: broadcast user plane released, TEID 0x43ef
+[NR_MAC] MBS: broadcast session for TMGI 53016499f907 released, G-RNTI 9329
+[NR_RRC] MBS: broadcast session with MTCH on LCID 32 not announced anymore
 ```
 
 A session created afterwards is announced and received like the first one.
@@ -424,7 +444,7 @@ command `rrc release_mbs_broadcast`.
 ## Stop
 
 ```bash
-cd ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
+cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
 docker compose down -v
 ```
 
