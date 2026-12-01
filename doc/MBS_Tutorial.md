@@ -453,7 +453,10 @@ the next start.
 
 ## Unit tests
 
-The DCI formats, the MCCH and SIB20 have unit tests that need no deployment:
+The DCI formats, the MCCH and SIB20 have unit tests that need no deployment.
+They build on the host, which needs OAI's build dependencies
+(`./build_oai -I` in `cmake_targets` installs them once), and building all
+the tests takes a while:
 
 ```bash
 cd ~/openairinterface5g
