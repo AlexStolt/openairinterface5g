@@ -181,6 +181,10 @@ cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
 docker compose up -d
 ```
 
+The log lines shown in this tutorial leave out the timestamp and the log level
+letter at the start of each line, and the `[SCTP n]` of NGAP messages; the
+values (TMGI, G-RNTI, TEID) differ from run to run.
+
 Wait until each UE has an address:
 
 ```bash
@@ -429,6 +433,12 @@ docker exec mbs-cn curl -s --http2-prior-knowledge -X DELETE \
 The core sends `BroadcastSessionReleaseRequest`. The gNB leaves the group and
 removes the session from the MCCH from its next modification period on, and
 every UE stops receiving it when it reads the changed MCCH:
+
+```bash
+sleep 2
+docker logs mbs-gnb 2>&1 | grep -E "Broadcast Session Release|broadcast user plane released|broadcast session for TMGI .* released"
+docker logs mbs-ue1 2>&1 | grep "not announced anymore"
+```
 
 ```
 [NGAP]   Broadcast Session Release initiating message
