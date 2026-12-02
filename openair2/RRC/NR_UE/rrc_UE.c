@@ -1151,6 +1151,10 @@ static void nr_rrc_ue_process_RadioBearerConfig(NR_UE_RRC_INST_t *rrc, NR_RadioB
     const struct NR_MRB_ToAddModList_r17 *add = radioBearerConfig->ext1->mrb_ToAddModList_r17;
     for (int i = 0; add && i < add->list.count; i++) {
       const NR_MRB_ToAddMod_r17_t *mrb = add->list.array[i];
+      /* TS 38.331 §5.3.5.6.7: for an MRB that is part of the UE configuration, "if the reestablishPDCP is set: [...]
+       * re-establish the PDCP entity of this multicast MRB as specified in TS 38.323 [5], clause 5.1.2" */
+      if (mrb->reestablishPDCP_r17 && nr_pdcp_reestablish_mrb(rrc->ue_id, mrb->mrb_Identity_r17))
+        continue;
       const NR_PDCP_Config_t *pdcp = mrb->pdcp_Config_r17;
       if (!pdcp || !pdcp->drb || !pdcp->drb->pdcp_SN_SizeDL) {
         RRCLOG_E("MRB %ld without a PDCP-Config, ignored\n", mrb->mrb_Identity_r17);

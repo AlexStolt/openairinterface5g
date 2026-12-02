@@ -635,6 +635,24 @@ void nr_pdcp_release_mrb(ue_id_t ue_id, int mrb_id)
   nr_pdcp_manager_unlock(nr_pdcp_ue_manager);
 }
 
+/* TS 38.323 clause 5.1.2 re-establishment of the PDCP entity of a multicast MRB; false if there is none */
+bool nr_pdcp_reestablish_mrb(ue_id_t ue_id, int mrb_id)
+{
+  const nr_pdcp_entity_security_keys_and_algos_t no_security = {0};
+  bool found = false;
+  nr_pdcp_manager_lock(nr_pdcp_ue_manager);
+  nr_pdcp_ue_t *ue = nr_pdcp_manager_get_ue(nr_pdcp_ue_manager, ue_id);
+  for (int i = 0; i < NR_PDCP_MAX_MRBS; i++) {
+    if (ue->mrb[i] && ue->mrb[i]->rb_id == mrb_id) {
+      ue->mrb[i]->reestablish_entity(ue->mrb[i], &no_security);
+      found = true;
+      LOG_I(PDCP, "%lx: re-established MRB %d\n", ue_id, mrb_id);
+    }
+  }
+  nr_pdcp_manager_unlock(nr_pdcp_ue_manager);
+  return found;
+}
+
 bool nr_pdcp_mrb_data_req(ue_id_t ue_id, int mrb_id, const uint8_t *buf, int size)
 {
   nr_pdcp_manager_lock(nr_pdcp_ue_manager);

@@ -177,6 +177,17 @@ typedef struct ngap_mobility_restriction_s{
   plmn_id_t serving_plmn;
 }ngap_mobility_restriction_t;
 
+/* How many multicast MBS sessions one PDU session can be associated with in one modification.
+ * TS 38.413 V17.10.0 allows maxnoofMBSSessions (256) per list; this is what the gNB keeps per UE. */
+#define MAX_MBS_SESSIONS 8
+
+/* MBS Session ID (9.3.1.188 3GPP TS 38.413): the TMGI, and the NID of an SNPN which this build has no
+ * use for. The TMGI is 6 octets -- 3 of MBS Service ID then the PLMN -- and is the session's identity
+ * everywhere: on N2, in SIB20, and in the NAS containers the UE exchanges with the SMF. */
+typedef struct mbs_session_id_s {
+  uint8_t tmgi[6];
+} mbs_session_id_t;
+
 /* PDU Session Resource Setup Request Transfer (9.3.4.1 3GPP TS 38.413) */
 typedef struct {
   uint8_t nb_qos;
@@ -184,6 +195,9 @@ typedef struct {
   pdu_session_type_t pdu_session_type;
   // UPF endpoint of the NG-U (N3) transport bearer
   gtpu_tunnel_t n3_incoming;
+  // MBS Session Setup Request List (O): in a HANDOVER REQUEST, the multicast MBS sessions the UE has joined
+  uint8_t nb_mbs_sessions;
+  mbs_session_id_t mbs_sessions[MAX_MBS_SESSIONS];
 } pdusession_transfer_t;
 
 /* MBS Session Setup or Modification Request Transfer (9.3.4.26 3GPP TS 38.413)
@@ -207,16 +221,6 @@ typedef struct {
   uint32_t c_teid;
 } mbs_session_transfer_t;
 
-/* How many multicast MBS sessions one PDU session can be associated with in one modification.
- * TS 38.413 V17.10.0 allows maxnoofMBSSessions (256) per list; this is what the gNB keeps per UE. */
-#define MAX_MBS_SESSIONS 8
-
-/* MBS Session ID (9.3.1.188 3GPP TS 38.413): the TMGI, and the NID of an SNPN which this build has no
- * use for. The TMGI is 6 octets -- 3 of MBS Service ID then the PLMN -- and is the session's identity
- * everywhere: on N2, in SIB20, and in the NAS containers the UE exchanges with the SMF. */
-typedef struct mbs_session_id_s {
-  uint8_t tmgi[6];
-} mbs_session_id_t;
 
 typedef enum pdusession_qosflow_mapping_ind_e{
   QOSFLOW_MAPPING_INDICATION_UL = 0,

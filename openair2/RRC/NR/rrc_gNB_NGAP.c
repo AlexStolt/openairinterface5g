@@ -1429,6 +1429,7 @@ static int rrc_gNB_process_mbs_join(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE, const n
               UE->rrc_ue_id, sessMod->pdusession_id, MAX_MBS_SESSIONS);
         break;
       }
+      session->mbs_mrb_reestablish[session->nb_mbs_sessions] = false;
       session->mbs_sessions[session->nb_mbs_sessions++] = t->mbs_to_setup_modify[m];
       LOG_I(NR_RRC, "UE %d: PDU session %d joined MBS session %s\n",
             UE->rrc_ue_id, sessMod->pdusession_id, hex);
@@ -1453,6 +1454,7 @@ static int rrc_gNB_process_mbs_join(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE, const n
       session->nb_mbs_sessions--;
       session->mbs_sessions[k] = session->mbs_sessions[session->nb_mbs_sessions];
       session->mbs_mrb_sent[k] = session->mbs_mrb_sent[session->nb_mbs_sessions];
+      session->mbs_mrb_reestablish[k] = session->mbs_mrb_reestablish[session->nb_mbs_sessions];
       LOG_I(NR_RRC, "UE %d: PDU session %d left MBS session %s\n", UE->rrc_ue_id, sessMod->pdusession_id, hex);
       rrc_gNB_mbs_leave_du(rrc, UE, t->mbs_to_release[m].tmgi);
       rrc_gNB_mbs_distribution(rrc, t->mbs_to_release[m].tmgi, -1);
@@ -1674,6 +1676,39 @@ void rrc_gNB_send_NGAP_HANDOVER_FAILURE(gNB_RRC_INST *rrc, ngap_handover_failure
 }
 
 /** @brief Process NG Handover Request message (8.4.2.2 3GPP TS 38.413) */
+/* N2 handover, target: the multicast MBS sessions the UE has joined come in the MBS Session Setup Request List of each
+ * PDU session (TS 38.413 V17.10.0 clause 8.4.2.2). The gNB remembers the membership as on a join (TS 23.247 V18.8.0
+ * clause 7.2.1.3 step 6) and sets up the shared NG-U transport for a session that has no member here yet. The radio part
+ * (G-RNTI, PTM RLC entity, MRB) is done once the UE has arrived, rrc_gNB_mbs_ho_target_complete(). */
+static void rrc_gNB_mbs_ho_target_prepare(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE, const ngap_handover_request_t *msg)
+{
+  for (int i = 0; i < msg->nb_of_pdusessions; i++) {
+    const pdusession_transfer_t *t = &msg->pduSessionResourceSetupList[i].pdusessionTransfer;
+    rrc_pdu_session_param_t *session = find_pduSession(&UE->pduSessions, msg->pduSessionResourceSetupList[i].pdusession_id);
+    if (!session)
+      continue;
+    for (int m = 0; m < t->nb_mbs_sessions && session->nb_mbs_sessions < MAX_MBS_SESSIONS; m++) {
+      char hex[2 * 6 + 1] = {0};
+      tmgi_hex_string(t->mbs_sessions[m].tmgi, hex, sizeof(hex));
+      session->mbs_mrb_sent[session->nb_mbs_sessions] = false;
+      session->mbs_mrb_reestablish[session->nb_mbs_sessions] = true;
+      session->mbs_sessions[session->nb_mbs_sessions++] = t->mbs_sessions[m];
+      LOG_I(NR_RRC, "UE %d: handover brings PDU session %d, joined to MBS session %s\n", UE->rrc_ue_id, session->param.pdusession_id, hex);
+      rrc_gNB_mbs_distribution(rrc, t->mbs_sessions[m].tmgi, +1);
+    }
+  }
+}
+
+/* N2 handover, target: the UE has arrived; configure it for the multicast MBS sessions it brought, as on a join. */
+void rrc_gNB_mbs_ho_target_complete(gNB_RRC_INST *rrc, gNB_RRC_UE_t *UE)
+{
+  FOR_EACH_SEQ_ARR(rrc_pdu_session_param_t *, session, &UE->pduSessions) {
+    for (int k = 0; k < session->nb_mbs_sessions; k++)
+      if (!session->mbs_mrb_sent[k])
+        rrc_gNB_mbs_join_du(rrc, UE, session->mbs_sessions[k].tmgi);
+  }
+}
+
 int rrc_gNB_process_Handover_Request(gNB_RRC_INST *rrc, ngap_handover_request_t *msg)
 {
   rrc_gNB_ue_context_t *existing_ue_context = rrc_gNB_get_ue_context_by_amf_ue_ngap_id(rrc, msg->amf_ue_ngap_id);
@@ -1822,6 +1857,7 @@ int rrc_gNB_process_Handover_Request(gNB_RRC_INST *rrc, ngap_handover_request_t 
   }
   // Add to UE context lists
   nr_rrc_add_bearers(rrc, UE, msg->nb_of_pdusessions, to_setup);
+  rrc_gNB_mbs_ho_target_prepare(rrc, UE, msg);
   // Trigger bearer setup
   trigger_bearer_setup(rrc, UE, UE->ambr.dl_br);
   return 0;

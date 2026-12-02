@@ -1365,6 +1365,13 @@ static NR_MRB_ToAddModList_r17_t *get_new_mrbs(gNB_RRC_UE_t *ue)
         list = calloc_or_fail(1, sizeof(*list));
       asn1cSequenceAdd(list->list, NR_MRB_ToAddMod_r17_t, mrb);
       mrb->mrb_Identity_r17 = mbs_multicast_mrb_id(session->mbs_sessions[i].tmgi);
+      /* TS 38.331 §5.3.5.6.7: the UE re-establishes the PDCP entity of an MRB already part of its configuration when
+       * reestablishPDCP is set. An MRB brought by handover has the receive state of the source gNB's PDCP entity, while
+       * this gNB's entity of the session counts from its own state. */
+      if (session->mbs_mrb_reestablish[i]) {
+        session->mbs_mrb_reestablish[i] = false;
+        asn1cCallocOne(mrb->reestablishPDCP_r17, NR_MRB_ToAddMod_r17__reestablishPDCP_r17_true);
+      }
       /* the PLMN of the TMGI is the first one of SIB1 */
       asn1cCalloc(mrb->mbs_SessionId_r17, tmgi);
       tmgi->plmn_Id_r17.present = NR_TMGI_r17__plmn_Id_r17_PR_plmn_Index;
@@ -2353,6 +2360,7 @@ static void handle_rrcReconfigurationComplete(gNB_RRC_INST *rrc, gNB_RRC_UE_t *U
 
     UE->ho_context->target->ho_success(rrc, UE);
     nr_rrc_finalize_ho(UE);
+    rrc_gNB_mbs_ho_target_complete(rrc, UE);
   }
 
   f1_ue_data_t ue_data = cu_get_f1_ue_data(UE->rrc_ue_id);
