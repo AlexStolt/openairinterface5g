@@ -1327,6 +1327,14 @@ static void nr_rrc_process_reconfigurationWithSync(NR_UE_RRC_INST_t *rrc,
     rrc->ho_source.sib1 = rrcNB->SInfo.sib1;
     rrcNB->SInfo.sib1 = NULL;
   }
+  /* TS 38.331 §5.9.2.2: an MBS UE acquires the MCCH "upon entering the cell providing SIB20 (e.g. upon power on,
+   * following UE mobility)". The source cell's SIB20 says nothing about the target cell, so drop it; the next MIB of the
+   * target then schedules SIB20, whose MCCH gives the target's G-RNTIs for the sessions. */
+  if (rrcNB->SInfo.SInfo_r17.sib20_validity) {
+    rrcNB->SInfo.SInfo_r17.sib20_validity = false;
+    nr_timer_stop(&rrcNB->SInfo.SInfo_r17.sib20_timer);
+    RRCLOG_I("MBS: cell change, SIB20 and MCCH of the target cell to be acquired\n");
+  }
   l3_measurements_t *l3m = &rrcNB->l3_measurements;
   for (int i = 0; i < NUMBER_OF_NEIGHBORING_CELLS_MAX; i++) {
     nr_ue_meas_reset(&l3m->neighboring_cell[i], false);
