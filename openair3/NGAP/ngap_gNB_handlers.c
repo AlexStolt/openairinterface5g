@@ -2333,6 +2333,100 @@ static int ngap_gNB_handle_multicast_session_activation(sctp_assoc_t assoc_id, u
   return fulfilled ? 0 : -1;
 }
 
+/* MulticastSessionDeactivationRequest (TS 38.413 V17.10.0 clause 8.18.4, procedure code 72).
+ *
+ * Non UE-associated. Clause 8.18.4.2: "Upon receipt of this message, the NG-RAN node shall deactivate the previously
+ * requested MBS session resources corresponding to the MBS session indicated in the MULTICAST SESSION DEACTIVATION
+ * REQUEST message if the MBS resources are active and shall indicate in the MULTICAST SESSION DEACTIVATION RESPONSE
+ * message for which MBS session the request was fulfilled." The procedure has no unsuccessful outcome.
+ *
+ * The gNB keeps the members, their G-RNTI and MRB and the shared NG-U tunnel, as TS 23.247 V18.8.0 clause 7.2.5.3 step
+ * 7 has it: "The NG-RAN node keeps the multicast MBS Session Context and N3mb shared tunnel for the multicast MBS
+ * session." The MB-UPF no longer forwards the session's data, so nothing is scheduled for the group while it is
+ * inactive; the session is marked inactive, as the activation marks it active.
+ */
+static int ngap_gNB_handle_multicast_session_deactivation(sctp_assoc_t assoc_id, uint32_t stream, NGAP_NGAP_PDU_t *pdu)
+{
+  NGAP_MulticastSessionDeactivationRequest_t *container;
+  NGAP_MulticastSessionDeactivationRequestIEs_t *ie;
+  ngap_gNB_amf_data_t *amf_desc_p;
+
+  DevAssert(pdu != NULL);
+  container = &pdu->choice.initiatingMessage->value.choice.MulticastSessionDeactivationRequest;
+
+  if ((amf_desc_p = ngap_gNB_get_AMF(NULL, assoc_id, 0)) == NULL) {
+    NGAP_ERROR("[SCTP %u] Received multicast session deactivation for non existing AMF context\n", assoc_id);
+    return -1;
+  }
+
+  NGAP_FIND_PROTOCOLIE_BY_ID(NGAP_MulticastSessionDeactivationRequestIEs_t, ie, container, NGAP_ProtocolIE_ID_id_MBS_SessionID, true);
+  if (ie == NULL) {
+    NGAP_ERROR("[SCTP %u] Multicast session deactivation without an MBS Session ID\n", assoc_id);
+    return -1;
+  }
+
+  const NGAP_TMGI_t *tmgi = &ie->value.choice.MBS_SessionID.tMGI;
+  if (tmgi->size != 6) {
+    NGAP_ERROR("[SCTP %u] Multicast session deactivation with a %d-octet TMGI\n", assoc_id, (int)tmgi->size);
+    return -1;
+  }
+
+  char tmgi_hex[2 * 6 + 1] = {0};
+  tmgi_to_hex(tmgi->buf, tmgi->size, tmgi_hex, sizeof(tmgi_hex));
+
+  /* The transfer carries the same MBS Session ID again and nothing else (TS 38.413 V17.10.0 clause 9.3.5.12) */
+  NGAP_FIND_PROTOCOLIE_BY_ID(NGAP_MulticastSessionDeactivationRequestIEs_t,
+                             ie,
+                             container,
+                             NGAP_ProtocolIE_ID_id_MulticastSessionDeactivationRequestTransfer,
+                             false);
+  if (ie != NULL) {
+    void *decoded = decode_pdusession_transfer(&asn_DEF_NGAP_MulticastSessionDeactivationRequestTransfer,
+                                               ie->value.choice.OCTET_STRING_CONTAINING_MulticastSessionDeactivationRequestTransfer_);
+    if (decoded == NULL) {
+      NGAP_WARN("[SCTP %u] Multicast session deactivation with an undecodable transfer\n", assoc_id);
+    } else {
+      NGAP_MulticastSessionDeactivationRequestTransfer_t *transfer = decoded;
+      if (transfer->mBS_SessionID.tMGI.size != tmgi->size
+          || memcmp(transfer->mBS_SessionID.tMGI.buf, tmgi->buf, tmgi->size) != 0)
+        NGAP_WARN("[SCTP %u] Multicast session deactivation: the transfer names another MBS session\n", assoc_id);
+      ASN_STRUCT_FREE(asn_DEF_NGAP_MulticastSessionDeactivationRequestTransfer, transfer);
+    }
+  }
+
+  int index = multicast_session_index(tmgi->buf);
+  if (index >= 0)
+    mbs_multicast_sessions[index].active = false;
+  NGAP_INFO("[SCTP %u] Multicast session deactivation: TMGI %s is inactive\n", assoc_id, tmgi_hex);
+
+  NGAP_NGAP_PDU_t out = {0};
+  out.present = NGAP_NGAP_PDU_PR_successfulOutcome;
+  asn1cCalloc(out.choice.successfulOutcome, head);
+  head->procedureCode = NGAP_ProcedureCode_id_MulticastSessionDeactivation;
+  head->criticality = NGAP_Criticality_reject;
+  head->value.present = NGAP_SuccessfulOutcome__value_PR_MulticastSessionDeactivationResponse;
+  NGAP_MulticastSessionDeactivationResponse_t *resp = &head->value.choice.MulticastSessionDeactivationResponse;
+
+  asn1cSequenceAdd(resp->protocolIEs.list, NGAP_MulticastSessionDeactivationResponseIEs_t, resp_ie);
+  resp_ie->id = NGAP_ProtocolIE_ID_id_MBS_SessionID;
+  resp_ie->criticality = NGAP_Criticality_reject;
+  resp_ie->value.present = NGAP_MulticastSessionDeactivationResponseIEs__value_PR_MBS_SessionID;
+  OCTET_STRING_fromBuf(&resp_ie->value.choice.MBS_SessionID.tMGI, (const char *)tmgi->buf, tmgi->size);
+
+  uint8_t *buffer = NULL;
+  uint32_t length = 0;
+  if (ngap_gNB_encode_pdu(&out, &buffer, &length) < 0) {
+    NGAP_ERROR("[SCTP %u] Failed to encode the multicast session deactivation response\n", assoc_id);
+    ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_NGAP_NGAP_PDU, &out);
+    return -1;
+  }
+  ASN_STRUCT_FREE_CONTENTS_ONLY(asn_DEF_NGAP_NGAP_PDU, &out);
+
+  /* Non UE-associated signalling goes on stream 0, as the broadcast procedures above do. */
+  ngap_gNB_itti_send_sctp_data_req(amf_desc_p->ngap_gNB_instance->instance, assoc_id, buffer, length, 0);
+  return 0;
+}
+
 const ngap_message_decoded_callback ngap_messages_callback[][3] = {
     {0, 0, 0}, /* AMFConfigurationUpdate */
     {0, 0, 0}, /* AMFStatusIndication */
@@ -2410,7 +2504,7 @@ const ngap_message_decoded_callback ngap_messages_callback[][3] = {
     {0, ngap_gNB_handle_distribution_setup_response, ngap_gNB_handle_distribution_setup_failure}, /* DistributionSetup */
     {0, ngap_gNB_handle_distribution_release_response, 0}, /* DistributionRelease */
     {ngap_gNB_handle_multicast_session_activation, 0, 0}, /* MulticastSessionActivation */
-    {0, 0, 0}, /* MulticastSessionDeactivation */
+    {ngap_gNB_handle_multicast_session_deactivation, 0, 0}, /* MulticastSessionDeactivation */
     {0, 0, 0}, /* MulticastSessionUpdate */
     {0, 0, 0}, /* MulticastGroupPaging */
     {0, 0, 0}, /* BroadcastSessionReleaseRequired */

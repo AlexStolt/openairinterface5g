@@ -135,6 +135,9 @@
 #include "NGAP_MulticastSessionActivationRequestTransfer.h"
 #include "NGAP_MulticastSessionActivationResponse.h"
 #include "NGAP_MulticastSessionActivationFailure.h"
+#include "NGAP_MulticastSessionDeactivationRequest.h"
+#include "NGAP_MulticastSessionDeactivationRequestTransfer.h"
+#include "NGAP_MulticastSessionDeactivationResponse.h"
 #include "NGAP_ProtocolExtensionContainer.h"
 #include "NGAP_ProtocolExtensionField.h"
 
