@@ -739,7 +739,7 @@ static void nr_rrc_process_sib1(NR_UE_RRC_INST_t *rrc, NR_UE_RRC_SI_INFO *SI_inf
 
   nr_timer_start(&SI_info->sib1_timer);
   SI_info->sib1_validity = true;
-  if (rrc->nrRrcState == RRC_STATE_IDLE_NR) {
+  if (rrc->nrRrcState == RRC_STATE_IDLE_NR && !rrc->mbs_receive_only) {
     rrc->ra_trigger = RRC_CONNECTION_SETUP;
   }
 

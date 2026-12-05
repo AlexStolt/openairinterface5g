@@ -2371,7 +2371,11 @@ void nr_rrc_mac_config_req_sib1(module_id_t module_id, int cc_idP, NR_SIB1_t *si
       configure_timeAlignmentTimer(&mac->time_alignment_timer, mac->timeAlignmentTimerCommon, mac->current_UL_BWP->scs);
     }
   }
-  if (mac->state == UE_RECEIVING_SIB && can_start_ra)
+  /* a receive-only UE camps on the cell for the MBS broadcast sessions it announces (TS 23.247 §7.3.1) and never accesses
+   * it: in UE_IDLE it monitors paging, SI, the MCCH and the G-RNTIs of these sessions */
+  if (mac->state == UE_RECEIVING_SIB && mac->mbs.receive_only)
+    mac->state = UE_IDLE;
+  else if (mac->state == UE_RECEIVING_SIB && can_start_ra)
     mac->state = UE_PERFORMING_RA;
 
   mac->if_module->phy_config_request(&mac->phy_config);

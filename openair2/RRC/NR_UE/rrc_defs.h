@@ -242,6 +242,8 @@ typedef struct NR_UE_RRC_INST_s {
   /* LCIDs of the PTM RLC entities of multicast MRBs, which can be 32 (TS 38.331 LogicalChannelIdentity), beyond
    * active_RLC_entity */
   uint64_t mbs_multicast_lcids;
+  /// receive-only UE (TS 23.247 §7.3.1): camps for the MBS broadcast sessions and never accesses the cell
+  bool mbs_receive_only;
 
   /* KgNB as computed from parameters within USIM card */
   uint8_t kgnb[32];

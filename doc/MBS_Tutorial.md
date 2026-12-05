@@ -301,6 +301,17 @@ UE in the cell as well:
 MBS broadcast session G-RNTI 9329: 20 PTM transmissions, 460 bytes, MCS 9
 ```
 
+### Receive-only UE
+
+A broadcast session needs nothing from the UE: one preconfigured, or told
+about the session at application level, "does not need to interact with
+network" (TS 23.247 §7.3.1). Start the UE with `--mbs-receive-only` and it
+camps on the cell without random access or registration, so its uplink is
+never used. It reads SIB20 and the MCCH, receives the announced sessions,
+and delivers them on `oaimbs_ue1` as above. Such a UE needs no subscriber in
+the core, and any unicast traffic of the application goes over another
+network.
+
 ## Multicast
 
 A multicast session is created the same way, with `"serviceType":"MULTICAST"`,

@@ -971,6 +971,8 @@ typedef struct NR_UE_MAC_INST_s {
     /// the MCCH carries none. Not compared with the period of the acquisition: SFN / modification period repeats every
     /// SFN cycle, and a notification in the same period of a later cycle would be taken as already seen
     int mcch_notified_period;
+    /// receive-only UE: camps in UE_IDLE once SIB1 is read, and never starts RA
+    bool receive_only;
   } mbs;
 } NR_UE_MAC_INST_t;
 
