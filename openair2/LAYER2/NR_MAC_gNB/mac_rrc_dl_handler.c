@@ -1593,7 +1593,9 @@ void multicast_ue_join(const f1ap_multicast_ue_join_t *req)
         .mrb_id = req->mrb_id,
         /* an MTCH LCID of its own, and four PTM HARQ processes */
         .lcid = mbs_free_lcid(mac, UE->pcell),
-        .harq_feedback = NR_MBS_HARQ_FEEDBACK_ACK_NACK,
+        /* "When the field is absent, the UE does not provide HARQ feedback for MBS multicast" (TS 38.331 §6.3.2,
+         * harq-FeedbackEnablerMulticast): without feedback, what a member misses is not retransmitted */
+        .harq_feedback = UE->pcell->mbs_multicast_harq_feedback ? NR_MBS_HARQ_FEEDBACK_ACK_NACK : NR_MBS_HARQ_FEEDBACK_DISABLED,
         .dci_4_2 = true,
         .num_harq = 4,
     };
