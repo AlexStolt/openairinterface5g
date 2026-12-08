@@ -1447,6 +1447,9 @@ typedef struct nr_cell_sched_s {
 
   /// MCS of the MBS broadcast sessions of the cell (mbs_broadcast_mcs)
   int mbs_broadcast_mcs;
+  /// HARQ-ACK feedback of the members of the multicast sessions of the cell (mbs_multicast_harq_feedback): ACK/NACK
+  /// (harq-FeedbackEnablerMulticast enabled, ack-nack) or none (the field absent, TS 38.331 §6.3.2)
+  bool mbs_multicast_harq_feedback;
   /// CORESET of the MBS PDCCHs in the CFR, Type-3 CSS of pdcch-ConfigMulticast for DCI formats 4_1/4_2 with G-RNTI
   /// (multicast, TS 38.213 §10.1), and CSS of searchSpaceMCCH and searchSpaceMTCH for DCI format 4_0 with MCCH-RNTI or
   /// G-RNTI (broadcast)

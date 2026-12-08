@@ -340,6 +340,10 @@ int nr_mbs_mcs_select_default(const nr_cell_sched_t *cell,
   /* the receivers of a broadcast session are not known, and may be idle: nothing to adapt to */
   if (group->config.broadcast)
     return group->config.mcs;
+  /* without HARQ feedback nothing a member misses is retransmitted, while the adaptation below aims at the BLER target
+   * HARQ is meant to recover: such a group is sent at the robust MCS of the broadcast sessions */
+  if (group->config.harq_feedback == NR_MBS_HARQ_FEEDBACK_DISABLED)
+    return cell->mbs_broadcast_mcs;
   const NR_bler_options_t *bo = &cell->dl_bler;
   const int ptm_mcs_table = 0;
   const int max_mcs = min(bo->max_mcs, 28);

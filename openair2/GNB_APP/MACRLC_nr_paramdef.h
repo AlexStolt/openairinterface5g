@@ -59,10 +59,12 @@
 #define MACRLC_STATS_MAX_UE                  "stats_max_ue"
 #define MACRLC_SPATIAL_STREAM_IDX            "spatial_stream_index"
 #define MACRLC_MBS_BROADCAST_MCS             "mbs_broadcast_mcs"
+#define MACRLC_MBS_MULTICAST_HARQ_FEEDBACK   "mbs_multicast_harq_feedback"
 
 #define HLP_MACRLC_UL_PRBBLACK "SNR threshold to decide whether a PRB will be blacklisted or not"
 #define HLP_MACRLC_DL_BLER_UP "Upper threshold of BLER to decrease DL MCS"
 #define HLP_MACRLC_MBS_BROADCAST_MCS "MCS of MBS broadcast sessions, whose receivers report no channel quality"
+#define HLP_MACRLC_MBS_MULTICAST_HARQ_FEEDBACK "HARQ-ACK feedback of the members of MBS multicast sessions: 1 ACK/NACK, 0 none"
 #define HLP_MACRLC_DL_BLER_LO "Lower threshold of BLER to increase DL MCS"
 #define HLP_MACRLC_DL_MIN_MCS "Minimum DL MCS that should be used"
 #define HLP_MACRLC_DL_MAX_MCS "Maximum DL MCS that should be used"
@@ -139,6 +141,8 @@
   {MACRLC_BEAM_WEIGHTS_LIST_REMOVED,   NULL,                     0, .iptr=NULL,   .defintarrayval=0,          TYPE_INTARRAY,0}, \
   {MACRLC_MBS_BROADCAST_MCS,           HLP_MACRLC_MBS_BROADCAST_MCS, \
                                                                                0, .u8ptr=NULL,  .defintval=9,               TYPE_UINT8,   0}, \
+  {MACRLC_MBS_MULTICAST_HARQ_FEEDBACK, HLP_MACRLC_MBS_MULTICAST_HARQ_FEEDBACK, \
+                                                                               0, .u8ptr=NULL,  .defintval=1,               TYPE_UINT8,   0}, \
 }
 // clang-format off
 
@@ -189,6 +193,7 @@
   { .s5 = { NULL } }, /* removed set_analog_beamforming */ \
   { .s5 = { NULL } }, /* removed beam_weights */ \
   { .s2 = { config_check_intrange, {0, 28} } }, /* MBS broadcast MCS */ \
+  { .s2 = { config_check_intrange, {0, 1} } }, /* MBS multicast HARQ feedback */ \
 }
 
 /*---------------------------------------------------------------------------------------------------------------------------------------------------------*/
