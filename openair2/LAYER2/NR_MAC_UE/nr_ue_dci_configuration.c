@@ -672,6 +672,10 @@ void ue_dci_configuration(NR_UE_MAC_INST_t *mac, fapi_nr_dl_config_request_t *dl
       for (int i = 0; i < pdcch_config->list_common_SS.count; i++) {
         NR_SearchSpace_t *ss = pdcch_config->list_common_SS.array[i];
         ss0_listed |= ss->searchSpaceId == 0;
+        /* the C-RNTI comes with DCI format 0_0 or 1_0; the MCCH and MTCH search spaces of MBS broadcast have
+         * DCI format 4_0 only (TS 38.213 §10.1) */
+        if (!ss->searchSpaceType->choice.common->dci_Format0_0_AndFormat1_0)
+          continue;
         if (is_ss_monitor_occasion(frame, slot, slots_per_frame, ss))
           config_dci_pdu(mac, dl_config, TYPE_C_RNTI_, slot, ss);
       }

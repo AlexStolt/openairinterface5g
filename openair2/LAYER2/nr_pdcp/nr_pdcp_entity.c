@@ -95,6 +95,16 @@ static void nr_pdcp_entity_recv_pdu(nr_pdcp_entity_t *entity,
     return;
   }
 
+  if (entity->rx_init_on_first_pdu) {
+    /* TS 38.323 §7.1: for a broadcast MRB, with x the SN of the first PDU received, the SN part of RX_NEXT is x + 1 and
+     * that of RX_DELIV x - 2^(SN size - 2); the HFN is up to the UE (NOTEs 2 and 3), 1 keeps RX_DELIV positive. A
+     * multicast MRB without initialRX-DELIV starts the same way: it may be joined at any COUNT of the session. */
+    const uint32_t first_count = (1U << entity->sn_size) | rcvd_sn;
+    entity->rx_next = first_count + 1;
+    entity->rx_deliv = first_count - entity->window_size / 2;
+    entity->rx_init_on_first_pdu = false;
+  }
+
   rx_deliv_sn  = entity->rx_deliv & entity->sn_max;
   rx_deliv_hfn = entity->rx_deliv >> entity->sn_size;
 

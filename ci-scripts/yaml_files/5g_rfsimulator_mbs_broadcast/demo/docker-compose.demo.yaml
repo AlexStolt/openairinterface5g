@@ -1,0 +1,48 @@
+# Overrides of docker-compose.yaml for the MBS video demo (demo/mbs-demo.sh), used as
+#   docker compose -f docker-compose.yaml -f demo/docker-compose.demo.yaml ...
+# GNB_EXTRA_OPTIONS and UE_EXTRA_OPTIONS add command line options: mbs-demo.sh sets
+# --MACRLCs.[0].mbs_multicast_harq_feedback 0 for multicast without HARQ, and
+# --mbs-receive-only for UEs that receive broadcast without registering.
+# Each UE gets a channel model on its downlink, for `mbs-demo.sh impair`.
+
+services:
+
+  mbs-gnb:
+    environment:
+      USE_ADDITIONAL_OPTIONS: --rfsim --log_config.global_log_options level,nocolor,time ${GNB_EXTRA_OPTIONS:-}
+
+  mbs-ue1:
+    environment:
+      USE_ADDITIONAL_OPTIONS: --rfsim -r 106 --numerology 1 --band 78 -C 3319680000 --ssb 516
+                              --uicc0.imsi 999700123456701
+                              --uicc0.key 00112233445566778899aabbccddee01
+                              --rfsimulator.[0].serveraddr 192.168.78.101
+                              --log_config.global_log_options level,nocolor,time
+                              --telnetsrv --telnetsrv.shrmod ciUE --telnetsrv.listenaddr 192.168.78.201 --telnetsrv.listenport 9090
+                              ${UE_EXTRA_OPTIONS:-}
+    volumes:
+      - ./demo/nr-ue.mbs.demo.conf:/opt/oai-nr-ue/etc/nr-ue.conf
+
+  mbs-ue2:
+    environment:
+      USE_ADDITIONAL_OPTIONS: --rfsim -r 106 --numerology 1 --band 78 -C 3319680000 --ssb 516
+                              --uicc0.imsi 999700123456702
+                              --uicc0.key 00112233445566778899aabbccddee02
+                              --rfsimulator.[0].serveraddr 192.168.78.101
+                              --log_config.global_log_options level,nocolor,time
+                              --telnetsrv --telnetsrv.shrmod ciUE --telnetsrv.listenaddr 192.168.78.202 --telnetsrv.listenport 9090
+                              ${UE_EXTRA_OPTIONS:-}
+    volumes:
+      - ./demo/nr-ue.mbs.demo.conf:/opt/oai-nr-ue/etc/nr-ue.conf
+
+  mbs-ue3:
+    environment:
+      USE_ADDITIONAL_OPTIONS: --rfsim -r 106 --numerology 1 --band 78 -C 3319680000 --ssb 516
+                              --uicc0.imsi 999700123456703
+                              --uicc0.key 00112233445566778899aabbccddee03
+                              --rfsimulator.[0].serveraddr 192.168.78.101
+                              --log_config.global_log_options level,nocolor,time
+                              --telnetsrv --telnetsrv.shrmod ciUE --telnetsrv.listenaddr 192.168.78.203 --telnetsrv.listenport 9090
+                              ${UE_EXTRA_OPTIONS:-}
+    volumes:
+      - ./demo/nr-ue.mbs.demo.conf:/opt/oai-nr-ue/etc/nr-ue.conf

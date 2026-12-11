@@ -616,6 +616,8 @@ void nr_pdcp_add_mrb(bool is_gnb, ue_id_t ue_id, int mrb_id, int pdusession_id, 
                                     t_reordering,
                                     -1,
                                     &no_security);
+    /* the UE tunes in at whatever COUNT the session is at, and no initialRX-DELIV is signalled */
+    ue->mrb[i]->rx_init_on_first_pdu = !is_gnb;
     LOG_I(PDCP, "%lx: added MRB %d (SN size %d)\n", ue_id, mrb_id, sn_size);
   }
   nr_pdcp_manager_unlock(nr_pdcp_ue_manager);
@@ -645,6 +647,8 @@ bool nr_pdcp_reestablish_mrb(ue_id_t ue_id, int mrb_id)
   for (int i = 0; i < NR_PDCP_MAX_MRBS; i++) {
     if (ue->mrb[i] && ue->mrb[i]->rb_id == mrb_id) {
       ue->mrb[i]->reestablish_entity(ue->mrb[i], &no_security);
+      /* the target gNB's PDCP entity of the session counts from its own state */
+      ue->mrb[i]->rx_init_on_first_pdu = !ue->mrb[i]->is_gnb;
       found = true;
       LOG_I(PDCP, "%lx: re-established MRB %d\n", ue_id, mrb_id);
     }

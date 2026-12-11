@@ -128,6 +128,8 @@ typedef struct nr_pdcp_entity_s {
   uint32_t rx_next;
   uint32_t rx_deliv;
   uint32_t rx_reord;
+  /* receiving MRB entity: rx_next and rx_deliv are set from the first PDU received (TS 38.323 §7.1) */
+  bool rx_init_on_first_pdu;
 
   /* set to the latest know time by the user of the module. Unit: ms */
   uint64_t t_current;
