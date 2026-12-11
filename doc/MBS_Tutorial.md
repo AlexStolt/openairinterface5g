@@ -177,7 +177,7 @@ a code change, build `ran-build` and both images again.
 ## Start everything
 
 ```bash
-cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
+cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs
 docker compose up -d
 ```
 
@@ -465,7 +465,7 @@ command `rrc release_mbs_broadcast`.
 ## Stop
 
 ```bash
-cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
+cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs
 docker compose down -v
 ```
 

@@ -11,7 +11,7 @@ docker build . -f docker/Dockerfile.base.ubuntu  --tag ran-base:latest
 docker build . -f docker/Dockerfile.build.ubuntu --tag ran-build:latest
 docker build . -f docker/Dockerfile.gNB.ubuntu   --tag oai-gnb:mbs
 docker build . -f docker/Dockerfile.nrUE.ubuntu  --tag oai-nr-ue:mbs
-cd ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast/demo
+cd ci-scripts/yaml_files/5g_rfsimulator_mbs/demo
 ```
 
 ## Broadcast
