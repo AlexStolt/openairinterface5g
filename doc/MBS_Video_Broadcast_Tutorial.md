@@ -34,6 +34,24 @@ directory:
 cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs
 ```
 
+Pull the images and name them in a `.env` there, which `docker compose`
+reads in every terminal. Without it, the compose file takes the local images
+`open5gs_core:mbs-mc`, `oai-gnb:mbs` and `oai-nr-ue:mbs` instead, whatever
+they contain:
+
+```bash
+docker pull phinetech/open5gs_core:mbs-mc-71802f518
+docker pull phinetech/oai-gnb:mbs-b4ff5c0799
+docker pull phinetech/oai-nr-ue:mbs-b4ff5c0799
+cat > .env <<'EOF'
+CN_IMG=phinetech/open5gs_core:mbs-mc-71802f518
+REGISTRY=phinetech/
+TAG=mbs-b4ff5c0799
+EOF
+```
+
+`docker compose config --images` shows which images it will start.
+
 ## Write the sender and the receiver
 
 Both are short Python scripts that need nothing but the standard library.
