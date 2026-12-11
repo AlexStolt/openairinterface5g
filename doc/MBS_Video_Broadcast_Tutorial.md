@@ -20,13 +20,18 @@ towel.blinkenlights.nl ──► sender ──► MB-UPF ──► gNB ──►
   interface `oaimbs_ue1` and prints them.
 
 This tutorial builds on the [MBS tutorial](MBS_Tutorial.md): same testbed
-(`ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast`), core and images. Get
-the code, the core and the images as described there. You need five
-terminals of at least 80×25 characters. Run all commands from the testbed
+(`ci-scripts/yaml_files/5g_rfsimulator_mbs`), core and images. Get
+the code, the core and the images as described there: the core
+`phinetech/open5gs_core:mbs-mc-71802f518` and the gNB and UE
+`phinetech/oai-gnb:mbs-b4ff5c0799` and `phinetech/oai-nr-ue:mbs-b4ff5c0799`
+(commit `b4ff5c0799` of the branch `mbs-tutorial-images` of
+https://github.com/phinetech/openairinterface5g). A UE image without the
+broadcast HARQ fix in it can crash when the third UE starts during the movie.
+You need five terminals of at least 80×25 characters. Run all commands from the testbed
 directory:
 
 ```bash
-cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs_broadcast
+cd ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs
 ```
 
 ## Write the sender and the receiver
