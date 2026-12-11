@@ -101,6 +101,21 @@ except KeyboardInterrupt:
 EOF
 ```
 
+The sender splits the telnet stream at `ESC [H`, which starts every new
+picture, sends each complete picture as one datagram, and repeats the current
+one every second. The receiver joins the group on `oaimbs_ue1` and writes each
+datagram to the terminal unchanged; the escape codes in it redraw the picture.
+
+A few values have to match:
+
+- `GROUP` and `SOURCE` in the sender are the `destIpAddr` and `sourceIpAddr`
+  of the session created below. The core forwards only what the session
+  names; to use another group, change it in the session and in both scripts.
+- The port, `5000`, is free to choose, but the same in both scripts.
+- `IFACE_ADDR` is the fixed address of the UE's broadcast interface
+  `oaimbs_ue1`. The receiver has to join the group there, not on `oaitun_ue1`,
+  which is the UE's unicast PDU session.
+
 ## Start the testbed with two UEs
 
 Start everything except `mbs-ue3`:
@@ -145,6 +160,11 @@ docker exec mbs-cn curl -s --http2-prior-knowledge -X POST \
        "mbsServiceArea":{"tais":[{"plmnId":{"mcc":"999","mnc":"70"},"tac":"000001"}]}}}' \
   127.0.0.4:7777/nmbsmf-mbssession/v1/mbs-sessions
 ```
+
+Between the core and the gNB, the session travels in a tunnel to a group of
+the core's own (`232.0.0.x` in the gNB log). The packets inside keep their
+group `239.0.0.25`, and the UE hands them to `oaimbs_ue1` as they are: the UE
+itself does not use the address, only the receiver does.
 
 Wait until both UEs have found it in the MCCH:
 
@@ -224,7 +244,9 @@ transmission per UE.
 ## Stop
 
 Stop the movie and the receivers with `Ctrl+C`, then release the session and
-stop the testbed:
+stop the testbed. The `1` is the session ID, the end of the `Location`
+header of the answer to the create request (`curl -i` shows it); the first
+session gets `1`, so if you created sessions before, use yours:
 
 ```bash
 docker exec mbs-cn curl -s --http2-prior-knowledge -X DELETE 127.0.0.4:7777/nmbsmf-mbssession/v1/mbs-sessions/1
