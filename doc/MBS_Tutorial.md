@@ -312,6 +312,10 @@ and delivers them on `oaimbs_ue1` as above. Such a UE needs no subscriber in
 the core, and any unicast traffic of the application goes over another
 network.
 
+For a broadcast with something to watch — the ASCII Star Wars movie on two
+UEs, and a third UE that is switched on while it plays and joins it — see
+the [MBS video broadcast tutorial](MBS_Video_Broadcast_Tutorial.md).
+
 ## Multicast
 
 A multicast session is created the same way, with `"serviceType":"MULTICAST"`,
