@@ -315,7 +315,9 @@ void release_mac_configuration(NR_UE_MAC_INST_t *mac, NR_UE_MAC_reset_cause_t ca
   asn1cFreeStruc(asn_DEF_NR_PDSCH_Config, mac->mbs.pdsch_config);
   nr_ue_mbs_release_g_rnti(mac, false);
   mac->mbs.mtch_lcids = 0;
-  if (cause != GO_TO_IDLE_KEEP_CAMPED) {
+  /* the UE stays on the cell at re-establishment too (TS 38.331 §5.3.7): the broadcast sessions stay received, the MCCH
+   * replaces them if the cell announces others */
+  if (cause != GO_TO_IDLE_KEEP_CAMPED && cause != RRC_SETUP_REESTAB_RESUME) {
     nr_ue_mbs_release_g_rnti(mac, true);
     mac->mbs.broadcast_mtch_lcids = 0;
   }
