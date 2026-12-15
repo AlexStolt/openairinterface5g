@@ -288,6 +288,7 @@ static void release_dedicated_bwp0_config(NR_UE_MAC_INST_t *mac)
     NR_BWP_PDCCH_t *pdcch = &mac->config_BWP_PDCCH[0];
     asn_sequence_empty(&pdcch->list_Coreset);
     asn_sequence_empty(&pdcch->list_SS);
+    nr_ue_mbs_restore_sib20_coreset(mac);
     asn1cFreeStruc(asn_DEF_NR_PDSCH_Config, bwp->pdsch_Config);
     mac->current_DL_BWP = bwp;
     mac->sc_info.initial_dl_BWPSize = bwp->BWPSize;
@@ -320,6 +321,7 @@ void release_mac_configuration(NR_UE_MAC_INST_t *mac, NR_UE_MAC_reset_cause_t ca
   if (cause != GO_TO_IDLE_KEEP_CAMPED && cause != RRC_SETUP_REESTAB_RESUME) {
     nr_ue_mbs_release_g_rnti(mac, true);
     mac->mbs.broadcast_mtch_lcids = 0;
+    asn1cFreeStruc(asn_DEF_NR_ControlResourceSet, mac->mbs.sib20_coreset);
   }
   /* Partial release for normal no-redirection RRCRelease: RRC keeps the current cell selected for idle camping
    * (TS 38.304 §5.2.5), so keep SIB1/common BWP0/paging PDCCH and drop only connected-mode MAC config. */

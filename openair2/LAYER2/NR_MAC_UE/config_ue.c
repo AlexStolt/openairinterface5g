@@ -1909,6 +1909,8 @@ static void configure_dedicated_BWP_dl(NR_UE_MAC_INST_t *mac, int bwp_id, NR_BWP
       if (dl_dedicated->pdcch_Config->present == NR_SetupRelease_PDCCH_Config_PR_release) {
         asn_sequence_empty(&pdcch->list_Coreset);
         asn_sequence_empty(&pdcch->list_SS);
+        if (pdcch == &mac->config_BWP_PDCCH[0])
+          nr_ue_mbs_restore_sib20_coreset(mac);
       }
       if (dl_dedicated->pdcch_Config->present == NR_SetupRelease_PDCCH_Config_PR_setup)
         configure_ss_coreset(pdcch, dl_dedicated->pdcch_Config->choice.setup);
@@ -2400,6 +2402,19 @@ void nr_ue_mbs_release_g_rnti(NR_UE_MAC_INST_t *mac, bool broadcast)
   mac->mbs.num_g_rnti = n;
 }
 
+/* the CORESET of SIB20 is in the initial BWP with the dedicated ones, which a release of the dedicated configuration (e.g.,
+ * at re-establishment) removes: add it again, so that the broadcast sessions are still monitored */
+void nr_ue_mbs_restore_sib20_coreset(NR_UE_MAC_INST_t *mac)
+{
+  if (!mac->mbs.sib20_coreset)
+    return;
+  struct NR_PDCCH_Config__controlResourceSetToAddModList list = {0};
+  ASN_SEQUENCE_ADD(&list.list, mac->mbs.sib20_coreset);
+  NR_PDCCH_Config_t coresets = {.controlResourceSetToAddModList = &list};
+  configure_ss_coreset(&mac->config_BWP_PDCCH[0], &coresets);
+  asn_sequence_empty(&list.list);
+}
+
 /* MBS broadcast (TS 38.331 §5.9.1): SIB20 gives the CORESET of the CFR of the MCCH and the MTCHs, and where the MCCH is.
  * The MCCH is acquired again, as SIB20 is read in a new cell (TS 38.331 §5.9.2.3) */
 void nr_rrc_mac_config_mbs_mcch(module_id_t module_id, NR_ControlResourceSet_t *coreset, const nr_ue_mcch_config_t *mcch)
@@ -2409,11 +2424,9 @@ void nr_rrc_mac_config_mbs_mcch(module_id_t module_id, NR_ControlResourceSet_t *
   AssertFatal(!ret, "mutex failed %d\n", ret);
 
   if (coreset) {
-    struct NR_PDCCH_Config__controlResourceSetToAddModList list = {0};
-    ASN_SEQUENCE_ADD(&list.list, coreset);
-    NR_PDCCH_Config_t coresets = {.controlResourceSetToAddModList = &list};
-    configure_ss_coreset(&mac->config_BWP_PDCCH[0], &coresets);
-    asn_sequence_empty(&list.list);
+    asn1cFreeStruc(asn_DEF_NR_ControlResourceSet, mac->mbs.sib20_coreset);
+    asn_copy(&asn_DEF_NR_ControlResourceSet, (void **)&mac->mbs.sib20_coreset, coreset);
+    nr_ue_mbs_restore_sib20_coreset(mac);
   }
   mac->mbs.mcch = *mcch;
   mac->mbs.mcch.configured = true;
