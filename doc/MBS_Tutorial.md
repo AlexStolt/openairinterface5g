@@ -170,31 +170,32 @@ and tell the compose file their names in a `.env` file next to it, which
 
 ```bash
 docker pull phinetech/open5gs_core:mbs-mc-71802f518
-docker pull phinetech/oai-gnb:mbs-b4ff5c0799
-docker pull phinetech/oai-nr-ue:mbs-b4ff5c0799
+docker pull phinetech/oai-gnb:mbs-af636d6211
+docker pull phinetech/oai-nr-ue:mbs-af636d6211
 cat > ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs/.env <<'EOF'
 CN_IMG=phinetech/open5gs_core:mbs-mc-71802f518
 REGISTRY=phinetech/
-TAG=mbs-b4ff5c0799
+TAG=mbs-af636d6211
 EOF
 ```
 
 To use images of your own instead, remove that `.env`.
 
-They are built from commit `b4ff5c0799` of the branch `mbs-tutorial-images`
-of https://github.com/phinetech/openairinterface5g: the branch `mbs` of this
-tutorial with two UE fixes on top, one broadcast HARQ process per transport
-block in turn (without it a UE can crash under broadcast traffic) and the
-length octet of the TMGI in the MBS containers (without it the core above
-finds no session for a multicast join).
+They are built from commit `af636d6211` of the branch `mbs` of this tutorial
+(also on https://github.com/phinetech/openairinterface5g). It contains the
+fixes for broadcast under load: one broadcast HARQ process per transport block
+in turn, broadcast reception kept across an RRC re-establishment, and unicast
+slots for the UEs' signalling while broadcast traffic is high (without them
+UEs re-establish, then crash or lose the broadcast). It also codes the TMGI of
+the MBS containers with its length octet, which the core above needs for a
+multicast join.
 
 To build them yourself, check out that commit and build on the shared
 `ran-base` and `ran-build` images; see [docker/README.md](../docker/README.md).
 
 ```bash
 cd ~/openairinterface5g
-git remote add phinetech https://github.com/phinetech/openairinterface5g.git
-git fetch phinetech mbs-tutorial-images && git checkout b4ff5c0799
+git checkout af636d6211
 docker build . -f docker/Dockerfile.base.ubuntu  --tag ran-base:latest
 docker build . -f docker/Dockerfile.build.ubuntu --tag ran-build:latest
 docker build . -f docker/Dockerfile.gNB.ubuntu   --tag oai-gnb:mbs
