@@ -1597,7 +1597,7 @@ void multicast_ue_join(const f1ap_multicast_ue_join_t *req)
          * harq-FeedbackEnablerMulticast): without feedback, what a member misses is not retransmitted */
         .harq_feedback = UE->pcell->mbs_multicast_harq_feedback ? NR_MBS_HARQ_FEEDBACK_ACK_NACK : NR_MBS_HARQ_FEEDBACK_DISABLED,
         .dci_4_2 = true,
-        .num_harq = 4,
+        .num_harq = 8,
     };
     memcpy(config.tmgi, req->tmgi, sizeof(config.tmgi));
     group = config.lcid ? nr_mac_add_mbs_group(mac, UE->pcell, &config) : NULL;

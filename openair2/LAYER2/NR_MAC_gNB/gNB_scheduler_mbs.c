@@ -806,7 +806,9 @@ static bool nr_schedule_mbs_group(gNB_MAC_INST *mac, nr_cell_sched_t *cell, post
 
   NR_SearchSpace_t *ss = broadcast ? cell->mbs_broadcast_search_space : cell->mbs_search_space;
   nr_mbs_tx_t tx;
-  const int share = 1 + get_num_dl_active_ues(&mac->UE_info, cell);
+  /* no unicast PDSCH goes in the slot of a broadcast PTM PDSCH (one PDSCH per slot in the UE): the broadcast session takes
+   * all free RBs, unicast gets its turn in the slots in between (nr_schedule_mbs()) */
+  const int share = broadcast ? 1 : 1 + get_num_dl_active_ues(&mac->UE_info, cell);
   if (!nr_mbs_get_resources(mac, cell, frame, slot, group->g_rnti, ss, group->config.dci_4_2, share, &tx))
     return false;
   const int mcs = mac->mbs_mcs_select(cell, group, members, n_members);
@@ -1044,9 +1046,13 @@ void nr_schedule_mbs(gNB_MAC_INST *mac, nr_cell_sched_t *cell, post_process_pdsc
 {
   /* already mutex protected: held in gNB_dlsch_ulsch_scheduler() */
   AssertFatal(pthread_mutex_trylock(&mac->sched_lock) == EBUSY, "this function should be called with the scheduler mutex locked\n");
-  cell->mbs_broadcast_in_slot = false;
   if (!is_dl_slot(pp_pdsch->slot, &cell->frame_structure))
     return;
+  cell->mbs_broadcast_prev_slot = cell->mbs_broadcast_in_slot;
+  cell->mbs_broadcast_in_slot = false;
+  /* every second DL slot is left to unicast while unicast UEs have DL data pending, so that broadcast traffic cannot
+   * starve them (e.g., SRB1 of the UEs, whose RLC would reach its maximum of retransmissions) */
+  const bool unicast_turn = cell->mbs_broadcast_prev_slot && get_num_dl_active_ues(&mac->UE_info, cell) > 0;
   nr_mbs_group_t *groups[NR_MAX_MBS_GROUPS];
   int n = 0;
   for (nr_mbs_group_t **g = mac->UE_info.mbs_group_list; *g; g++) {
@@ -1065,6 +1071,8 @@ void nr_schedule_mbs(gNB_MAC_INST *mac, nr_cell_sched_t *cell, post_process_pdsc
    * PDSCH per slot, the groups taking turns */
   for (int i = 0; i < n; i++) {
     nr_mbs_group_t *group = groups[(cell->mbs_next_group + i) % n];
+    if (unicast_turn && group->config.broadcast)
+      continue;
     if (nr_schedule_mbs_group(mac, cell, pp_pdsch, group)) {
       cell->mbs_broadcast_in_slot = group->config.broadcast;
       cell->mbs_next_group = (cell->mbs_next_group + i + 1) % n;

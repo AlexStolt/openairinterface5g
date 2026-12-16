@@ -1460,6 +1460,8 @@ typedef struct nr_cell_sched_s {
   int mbs_next_group;
   /// a broadcast PDSCH is scheduled in the current slot: its receivers are not known, so no UE gets a unicast PDSCH then
   bool mbs_broadcast_in_slot;
+  /// the previous DL slot carried a broadcast PTM PDSCH
+  bool mbs_broadcast_prev_slot;
   /// MCCH of the cell (TS 38.331 §5.9.1), transmitted while SIB20 is broadcast
   struct {
     bool active;
