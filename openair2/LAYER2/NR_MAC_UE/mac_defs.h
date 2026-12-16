@@ -975,6 +975,8 @@ typedef struct NR_UE_MAC_INST_s {
     bool receive_only;
     /// the broadcast HARQ process the next DCI format 4_0 assignment uses, of the NR_UE_BROADCAST_HARQ_PIDS in turn
     int next_broadcast_harq;
+    /// CORESET of SIB20, kept to be added again when the dedicated CORESETs of the initial BWP are released
+    NR_ControlResourceSet_t *sib20_coreset;
   } mbs;
 } NR_UE_MAC_INST_t;
 

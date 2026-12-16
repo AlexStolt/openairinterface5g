@@ -74,7 +74,6 @@ static NR_ControlResourceSet_t *ue_get_coreset(const NR_BWP_PDCCH_t *config, con
       break;
     }
   }
-  AssertFatal(coreset, "Couldn't find coreset with id %d\n", coreset_id);
   return coreset;
 }
 
@@ -99,6 +98,13 @@ static void config_dci_pdu(NR_UE_MAC_INST_t *mac,
   NR_ControlResourceSet_t *coreset;
   if(coreset_id > 0) {
     coreset = ue_get_coreset(pdcch_config, coreset_id);
+    /* the CORESET of an MBS search space goes away with the dedicated configuration, e.g., at re-establishment, while
+     * the session is still monitored: skip the occasion until the CORESET is configured again */
+    if (!coreset && (rnti_type == TYPE_G_RNTI_ || rnti_type == TYPE_MCCH_RNTI_)) {
+      LOG_W(NR_MAC, "MBS search space %ld: CORESET %d not configured, occasion skipped\n", ss->searchSpaceId, coreset_id);
+      return;
+    }
+    AssertFatal(coreset, "Couldn't find coreset with id %d\n", coreset_id);
     rel15->coreset.CoreSetType = NFAPI_NR_CSET_CONFIG_PDCCH_CONFIG;
     if (coreset->ext1 && coreset->ext1->rb_Offset_r16)
       rel15->coreset.rb_offset = *coreset->ext1->rb_Offset_r16;

@@ -461,8 +461,11 @@ static int collect_dl_candidates(nr_cell_sched_t *cell,
     /* TS 38.214 §5.1: one PDSCH per slot, a PTM PDSCH of the groups of the UE, or of a broadcast session the UE may be
      * receiving, is scheduled in this slot */
     if (cell->mbs_broadcast_in_slot
-        || (sched_ctrl->ptm_dl_harq_mask && sched_ctrl->ptm_pdsch_frame == frame && sched_ctrl->ptm_pdsch_slot == slot))
+        || (sched_ctrl->ptm_dl_harq_mask && sched_ctrl->ptm_pdsch_frame == frame && sched_ctrl->ptm_pdsch_slot == slot)) {
+      /* the pending bytes are still updated: the PTM scheduler gives unicast its slots by them (nr_schedule_mbs()) */
+      update_dlsch_buffer(frame, slot, UE);
       continue;
+    }
 
     /* Check TA */
     if (frame == sched_ctrl->ta_frame)
