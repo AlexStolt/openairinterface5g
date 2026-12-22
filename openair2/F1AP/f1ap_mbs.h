@@ -20,4 +20,19 @@ int DU_handle_BROADCAST_CONTEXT_SETUP_REQUEST(instance_t instance,
                                               uint32_t stream,
                                               struct F1AP_F1AP_PDU *pdu);
 
+void DU_send_BROADCAST_CONTEXT_SETUP_RESPONSE(sctp_assoc_t assoc_id, const f1ap_broadcast_ctx_setup_resp_t *resp);
+int CU_handle_BROADCAST_CONTEXT_SETUP_RESPONSE(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+void CU_send_BROADCAST_CONTEXT_RELEASE_COMMAND(sctp_assoc_t assoc_id, const f1ap_broadcast_ctx_release_t *req);
+int DU_handle_BROADCAST_CONTEXT_RELEASE_COMMAND(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+int CU_handle_BROADCAST_CONTEXT_RELEASE_COMPLETE(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+
+void CU_send_MULTICAST_CONTEXT_SETUP_REQUEST(sctp_assoc_t assoc_id, const f1ap_multicast_ctx_setup_t *req);
+int DU_handle_MULTICAST_CONTEXT_SETUP_REQUEST(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+int CU_handle_MULTICAST_CONTEXT_SETUP_RESPONSE(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+int CU_handle_MULTICAST_DISTRIBUTION_SETUP_REQUEST(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+int DU_handle_MULTICAST_DISTRIBUTION_SETUP_RESPONSE(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+void CU_send_MULTICAST_CONTEXT_RELEASE_COMMAND(sctp_assoc_t assoc_id, const f1ap_multicast_ctx_release_t *req);
+int DU_handle_MULTICAST_CONTEXT_RELEASE_COMMAND(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+int CU_handle_MULTICAST_CONTEXT_RELEASE_COMPLETE(instance_t instance, sctp_assoc_t assoc_id, uint32_t stream, struct F1AP_F1AP_PDU *pdu);
+
 #endif /* F1AP_MBS_H_ */

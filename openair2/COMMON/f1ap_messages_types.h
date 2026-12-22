@@ -24,6 +24,11 @@
 
 #define F1AP_SETUP_REQ(mSGpTR)                     (mSGpTR)->ittiMsg.f1ap_setup_req
 #define F1AP_BROADCAST_CONTEXT_SETUP_REQ(mSGpTR)   (mSGpTR)->ittiMsg.f1ap_broadcast_ctx_setup
+#define F1AP_BROADCAST_CONTEXT_SETUP_RESP(mSGpTR) (mSGpTR)->ittiMsg.f1ap_broadcast_ctx_setup_resp
+#define F1AP_BROADCAST_CONTEXT_RELEASE_CMD(mSGpTR) (mSGpTR)->ittiMsg.f1ap_broadcast_ctx_release
+#define F1AP_MULTICAST_CONTEXT_SETUP_REQ(mSGpTR) (mSGpTR)->ittiMsg.f1ap_multicast_ctx_setup
+#define F1AP_MULTICAST_DISTRIBUTION_SETUP_REQ(mSGpTR) (mSGpTR)->ittiMsg.f1ap_multicast_distribution_setup
+#define F1AP_MULTICAST_CONTEXT_RELEASE_CMD(mSGpTR) (mSGpTR)->ittiMsg.f1ap_multicast_ctx_release
 #define F1AP_SETUP_RESP(mSGpTR)                    (mSGpTR)->ittiMsg.f1ap_setup_resp
 #define F1AP_GNB_CU_CONFIGURATION_UPDATE(mSGpTR)   (mSGpTR)->ittiMsg.f1ap_gnb_cu_configuration_update
 #define F1AP_GNB_CU_CONFIGURATION_UPDATE_ACKNOWLEDGE(mSGpTR)   (mSGpTR)->ittiMsg.f1ap_gnb_cu_configuration_update_acknowledge
@@ -543,6 +548,11 @@ typedef struct f1ap_ue_context_setup_resp_s {
   f1ap_srb_setup_t *srbs;
 } f1ap_ue_context_setup_resp_t;
 
+/* an MBS session in a UE's Multicast MBS Session Setup/Remove List (TS 38.473 §9.3.1.x, MBS Session ID) */
+typedef struct f1ap_mbs_session_s {
+  uint8_t tmgi[6];
+} f1ap_mbs_session_t;
+
 typedef struct f1ap_ue_context_mod_req_s {
   uint32_t gNB_CU_ue_id;
   uint32_t gNB_DU_ue_id;
@@ -572,6 +582,12 @@ typedef struct f1ap_ue_context_mod_req_s {
   f1ap_drb_to_release_t *drbs_rel;
 
   lower_layer_status_t *status;
+
+  /* the multicast MBS sessions the UE joins and leaves (Multicast MBS Session Setup/Remove List) */
+  int mcast_join_len;
+  f1ap_mbs_session_t *mcast_join;
+  int mcast_leave_len;
+  f1ap_mbs_session_t *mcast_leave;
 } f1ap_ue_context_mod_req_t;
 
 typedef struct f1ap_ue_context_mod_resp_s {
@@ -1721,7 +1737,44 @@ typedef f1ap_multicast_ue_join_t f1ap_multicast_ue_leave_t;
 /* Broadcast Context Release (TS 38.473 §8.14.2): the session to take off the air. */
 typedef struct f1ap_broadcast_ctx_release_s {
   uint32_t gNB_cu_mbs_f1ap_id;
+  /* the DU's id of the session, as in its setup response (the G-RNTI); over F1 the release names the session by the
+   * two ids only (TS 38.473 §9.2.10.2), within one node by the TMGI */
+  uint32_t gNB_du_mbs_f1ap_id;
   uint8_t tmgi[6];
 } f1ap_broadcast_ctx_release_t;
+
+/* Broadcast Context Setup Response (TS 38.473 §9.2.10.1.2): the DU's id of the session and, per MRB, the F1-U tunnel
+ * at the DU on which the CU sends the MRB's PDCP PDUs */
+typedef struct f1ap_broadcast_ctx_setup_resp_s {
+  uint32_t gNB_cu_mbs_f1ap_id;
+  uint32_t gNB_du_mbs_f1ap_id;
+  long mrb_id;
+  in_addr_t du_f1u_addr;
+  uint32_t du_f1u_teid;
+} f1ap_broadcast_ctx_setup_resp_t;
+
+/* Multicast Context Setup Request (TS 38.473 §9.2.10.3.1), CU -> DU: the session and its MRB */
+typedef struct f1ap_multicast_ctx_setup_s {
+  uint32_t gNB_cu_mbs_f1ap_id;
+  uint8_t tmgi[6];
+  long mrb_id;
+  uint8_t sst;
+} f1ap_multicast_ctx_setup_t;
+
+/* Multicast Distribution Setup Request (TS 38.473 §9.2.10.6.1), DU -> CU: the F1-U tunnel at the DU on which the CU
+ * sends the PDCP PDUs of the session's MRB */
+typedef struct f1ap_multicast_distribution_setup_s {
+  uint32_t gNB_cu_mbs_f1ap_id;
+  uint32_t gNB_du_mbs_f1ap_id;
+  long mrb_id;
+  in_addr_t du_f1u_addr;
+  uint32_t du_f1u_teid;
+} f1ap_multicast_distribution_setup_t;
+
+/* Multicast Context Release Command (TS 38.473 §9.2.10.4.1), CU -> DU */
+typedef struct f1ap_multicast_ctx_release_s {
+  uint32_t gNB_cu_mbs_f1ap_id;
+  uint32_t gNB_du_mbs_f1ap_id;
+} f1ap_multicast_ctx_release_t;
 
 #endif /* F1AP_MESSAGES_TYPES_H_ */

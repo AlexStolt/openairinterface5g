@@ -13,6 +13,7 @@
 
 #include "nr_mac_gNB.h"
 #include "mac_proto.h"
+#include "mac_rrc_dl_handler.h"
 #include "common/utils/bits.h"
 #include "common/utils/LOG/log.h"
 #include "UTIL/OPT/opt.h"
@@ -3380,8 +3381,13 @@ void mac_remove_nr_ue(gNB_MAC_INST *nr_mac, rnti_t rnti)
     }
     for (int i = 0; i < num_empty; i++) {
       nr_mac_release_mbs_group(nr_mac, empty[i]);
-      nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb[i]));
-      nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(empty[i]));
+      if (nr_mac->mac_rrc.broadcast_context_setup_response != NULL) {
+        /* behind an F1 split the MRB's PDCP entity is in the CU-UP: the session's F1-U tunnel has no group any more */
+        du_mcast_set_g_rnti(mrb[i], 0);
+      } else {
+        nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb[i]));
+        nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(empty[i]));
+      }
       LOG_A(NR_MAC, "MBS: last member released, multicast group on G-RNTI %04x released\n", empty[i]);
     }
   } else {

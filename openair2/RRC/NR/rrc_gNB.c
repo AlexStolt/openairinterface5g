@@ -4137,6 +4137,21 @@ void *rrc_gnb_task(void *args_p)
         free_trp_information_resp(&F1AP_TRP_INFORMATION_RESP(msg_p));
         break;
 
+      case F1AP_MULTICAST_DISTRIBUTION_SETUP_REQ:
+        mbs_f1_multicast_distribution_setup(&F1AP_MULTICAST_DISTRIBUTION_SETUP_REQ(msg_p));
+        break;
+
+      case F1AP_BROADCAST_CONTEXT_SETUP_RESP: {
+        /* the DU's F1-U tunnel of the MRB, for the CU-UP to put the MRB's PDCP entity on (TS 37.483 BC Bearer Context
+         * Modification); the CU-CP's MBS E1AP id of a broadcast session is its MRB id */
+        const f1ap_broadcast_ctx_setup_resp_t *r = &F1AP_BROADCAST_CONTEXT_SETUP_RESP(msg_p);
+        const e1ap_bc_bearer_mod_req_t mod = {
+            .gNB_cu_cp_mbs_e1ap_id = r->mrb_id, .mrb_id = r->mrb_id, .du_f1u_addr = r->du_f1u_addr, .du_f1u_teid = r->du_f1u_teid};
+        if (RC.nrrrc[instance]->cucp_cuup.bc_bearer_context_mod)
+          RC.nrrrc[instance]->cucp_cuup.bc_bearer_context_mod(&mod);
+        break;
+      }
+
       case F1AP_TRP_INFORMATION_FAILURE:
         rrc_CU_process_trp_information_failure(&F1AP_TRP_INFORMATION_FAILURE(msg_p));
         break;

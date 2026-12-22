@@ -23,6 +23,7 @@ typedef void (*ue_context_release_complete_func_t)(const f1ap_ue_context_rel_cpl
 typedef void (*initial_ul_rrc_message_transfer_func_t)(module_id_t module_id, const f1ap_initial_ul_rrc_message_t *ul_rrc);
 typedef void (*trp_information_response_func_t)(const f1ap_trp_information_resp_t *resp);
 typedef void (*trp_information_failure_func_t)(const f1ap_trp_information_failure_t *fail);
+typedef void (*broadcast_context_setup_response_func_t)(const f1ap_broadcast_ctx_setup_resp_t *resp);
 typedef void (*positioning_information_response_func_t)(const f1ap_positioning_information_resp_t *resp);
 typedef void (*positioning_activation_response_func_t)(const f1ap_positioning_activation_resp_t *resp);
 typedef void (*positioning_measurement_response_func_t)(const f1ap_positioning_measurement_resp_t *resp);

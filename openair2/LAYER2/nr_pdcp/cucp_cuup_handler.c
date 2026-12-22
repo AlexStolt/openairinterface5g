@@ -157,6 +157,7 @@ static struct {
   in_addr_t source;
   instance_t group_instance;
   teid_t c_teid;
+  long mrb_id; /* the MRB, NR_PDCP_MBS_MULTICAST_KEY() of it for a multicast session */
 } mbs_bc_tunnels[MBS_BC_MAX_TUNNELS];
 
 static int mbs_bc_tunnel_find(uint32_t e1ap_id)
@@ -222,7 +223,15 @@ void e1_bc_bearer_context_setup(const e1ap_bc_bearer_setup_req_t *req)
   mbs_bc_tunnels[t].source = req->source_addr;
   mbs_bc_tunnels[t].group_instance = mc;
   mbs_bc_tunnels[t].c_teid = req->c_teid;
+  mbs_bc_tunnels[t].mrb_id = req->mrb_id;
   LOG_A(E1AP, "MBS: broadcast user plane up on TEID 0x%x\n", req->c_teid);
+}
+
+/* The DU's F1-U tunnel of the session's MRB (BC Bearer Context Modification): the MRB's PDCP entity goes here, in the
+ * CU-UP, on that tunnel */
+void e1_bc_bearer_context_mod(const e1ap_bc_bearer_mod_req_t *req)
+{
+  nr_pdcp_mbs_cu_add_mrb(req->mrb_id, req->du_f1u_addr, req->du_f1u_teid);
 }
 
 /* Take a broadcast session's user plane down again: stop listening on its
@@ -237,6 +246,8 @@ void e1_bc_bearer_context_release(uint32_t gNB_cu_cp_mbs_e1ap_id)
   }
   gtpv1uUnregisterIncomingTeid(mbs_bc_tunnels[t].c_teid);
   mbs_bc_tunnels[t].up = false;
+  /* the MRB's PDCP entity, if it is here (a CU-UP behind an F1 split) */
+  nr_pdcp_mbs_cu_release_mrb(mbs_bc_tunnels[t].mrb_id);
   if (mbs_bc_group_find(mbs_bc_tunnels[t].group, mbs_bc_tunnels[t].source) < 0)
     gtpv1Term(mbs_bc_tunnels[t].group_instance);
   LOG_A(E1AP, "MBS: broadcast user plane released, TEID 0x%x\n", mbs_bc_tunnels[t].c_teid);

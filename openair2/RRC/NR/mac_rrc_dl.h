@@ -38,6 +38,7 @@ typedef void (*positioning_measurement_request_func_t)(sctp_assoc_t assoc_id, co
 
 struct nr_mac_rrc_dl_if_s;
 void mac_rrc_dl_direct_init(struct nr_mac_rrc_dl_if_s *mac_rrc);
+void mbs_f1_multicast_distribution_setup(const f1ap_multicast_distribution_setup_t *d);
 void mac_rrc_dl_f1ap_init(struct nr_mac_rrc_dl_if_s *mac_rrc);
 
 #endif /* MAC_RRC_DL_H */

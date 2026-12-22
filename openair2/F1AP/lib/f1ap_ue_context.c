@@ -3,6 +3,8 @@
  */
 
 #include "f1ap_ue_context.h"
+#include "F1AP_MulticastMBSSessionList.h"
+#include "F1AP_MulticastMBSSessionList-Item.h"
 
 #include "f1ap_lib_common.h"
 #include "f1ap_lib_includes.h"
@@ -1118,6 +1120,29 @@ static void free_drb_setup(f1ap_drb_setup_t *drb)
   free(drb->lcid);
 }
 
+static F1AP_MulticastMBSSessionList_t encode_mbs_sessions(int n, const f1ap_mbs_session_t *s)
+{
+  F1AP_MulticastMBSSessionList_t list = {0};
+  for (int i = 0; i < n; i++) {
+    asn1cSequenceAdd(list.list, F1AP_MulticastMBSSessionList_Item_t, it);
+    OCTET_STRING_fromBuf(&it->mbsSessionId.tMGI, (const char *)s[i].tmgi, sizeof(s[i].tmgi));
+  }
+  return list;
+}
+
+static bool decode_mbs_sessions(const F1AP_MulticastMBSSessionList_t *f1ap, int *n, f1ap_mbs_session_t **out)
+{
+  DevAssert(f1ap != NULL);
+  *n = f1ap->list.count;
+  *out = calloc_or_fail(*n, sizeof(**out));
+  for (int i = 0; i < *n; i++) {
+    const OCTET_STRING_t *t = &f1ap->list.array[i]->mbsSessionId.tMGI;
+    _EQ_CHECK_INT(t->size, (int)sizeof((*out)[i].tmgi));
+    memcpy((*out)[i].tmgi, t->buf, sizeof((*out)[i].tmgi));
+  }
+  return true;
+}
+
 static F1AP_DRBs_ToBeReleased_List_t encode_drbs_to_release(int n, const f1ap_drb_to_release_t *drbs)
 {
   F1AP_DRBs_ToBeReleased_List_t list = {0};
@@ -1740,6 +1765,24 @@ F1AP_F1AP_PDU_t *encode_ue_context_mod_req(const f1ap_ue_context_mod_req_t *req)
     ie15->value.choice.DRBs_ToBeReleased_List = encode_drbs_to_release(req->drbs_rel_len, req->drbs_rel);
   }
 
+  /* optional: Multicast MBS Session Setup List */
+  if (req->mcast_join_len > 0) {
+    asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequestIEs_t, iem1);
+    iem1->id = F1AP_ProtocolIE_ID_id_MulticastMBSSessionSetupList;
+    iem1->criticality = F1AP_Criticality_reject;
+    iem1->value.present = F1AP_UEContextModificationRequestIEs__value_PR_MulticastMBSSessionList;
+    iem1->value.choice.MulticastMBSSessionList = encode_mbs_sessions(req->mcast_join_len, req->mcast_join);
+  }
+
+  /* optional: Multicast MBS Session Remove List */
+  if (req->mcast_leave_len > 0) {
+    asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequestIEs_t, iem2);
+    iem2->id = F1AP_ProtocolIE_ID_id_MulticastMBSSessionRemoveList;
+    iem2->criticality = F1AP_Criticality_reject;
+    iem2->value.present = F1AP_UEContextModificationRequestIEs__value_PR_MulticastMBSSessionList_1;
+    iem2->value.choice.MulticastMBSSessionList_1 = encode_mbs_sessions(req->mcast_leave_len, req->mcast_leave);
+  }
+
   /* optional: Lower Layer Presence Status Change */
   if (req->status) {
     asn1cSequenceAdd(out->protocolIEs.list, F1AP_UEContextModificationRequestIEs_t, ie17);
@@ -1841,6 +1884,14 @@ bool decode_ue_context_mod_req(const F1AP_F1AP_PDU_t *pdu, f1ap_ue_context_mod_r
         _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequestIEs__value_PR_DRBs_ToBeReleased_List);
         _F1_CHECK_EXP(decode_drbs_to_release(&ie->value.choice.DRBs_ToBeReleased_List, &out->drbs_rel_len, &out->drbs_rel));
         break;
+      case F1AP_ProtocolIE_ID_id_MulticastMBSSessionSetupList:
+        _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequestIEs__value_PR_MulticastMBSSessionList);
+        _F1_CHECK_EXP(decode_mbs_sessions(&ie->value.choice.MulticastMBSSessionList, &out->mcast_join_len, &out->mcast_join));
+        break;
+      case F1AP_ProtocolIE_ID_id_MulticastMBSSessionRemoveList:
+        _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequestIEs__value_PR_MulticastMBSSessionList_1);
+        _F1_CHECK_EXP(decode_mbs_sessions(&ie->value.choice.MulticastMBSSessionList_1, &out->mcast_leave_len, &out->mcast_leave));
+        break;
       case F1AP_ProtocolIE_ID_id_LowerLayerPresenceStatusChange:
         _EQ_CHECK_INT(ie->value.present, F1AP_UEContextModificationRequestIEs__value_PR_LowerLayerPresenceStatusChange);
         {
@@ -1912,6 +1963,16 @@ f1ap_ue_context_mod_req_t cp_ue_context_mod_req(const f1ap_ue_context_mod_req_t 
     for (int i = 0; i < cp.drbs_rel_len; ++i)
       cp.drbs_rel[i] = cp_drb_to_release(&orig->drbs_rel[i]);
   }
+  if (orig->mcast_join_len > 0) {
+    cp.mcast_join_len = orig->mcast_join_len;
+    cp.mcast_join = calloc_or_fail(cp.mcast_join_len, sizeof(*cp.mcast_join));
+    memcpy(cp.mcast_join, orig->mcast_join, cp.mcast_join_len * sizeof(*cp.mcast_join));
+  }
+  if (orig->mcast_leave_len > 0) {
+    cp.mcast_leave_len = orig->mcast_leave_len;
+    cp.mcast_leave = calloc_or_fail(cp.mcast_leave_len, sizeof(*cp.mcast_leave));
+    memcpy(cp.mcast_leave, orig->mcast_leave, cp.mcast_leave_len * sizeof(*cp.mcast_leave));
+  }
   if (orig->status)
     _F1_MALLOC(cp.status, *orig->status);
   if (orig->gNB_DU_Configuration_Query)
@@ -1950,6 +2011,12 @@ bool eq_ue_context_mod_req(const f1ap_ue_context_mod_req_t *a, const f1ap_ue_con
   _F1_CHECK_EXP(a->drbs_rel_len == 0 || (a->drbs_rel_len && b->drbs_rel_len));
   for (int i = 0; i < a->drbs_rel_len; ++i)
     _F1_CHECK_EXP(eq_drb_to_release(&a->drbs_rel[i], &b->drbs_rel[i]));
+  _EQ_CHECK_INT(a->mcast_join_len, b->mcast_join_len);
+  for (int i = 0; i < a->mcast_join_len; ++i)
+    _F1_CHECK_EXP(memcmp(a->mcast_join[i].tmgi, b->mcast_join[i].tmgi, sizeof(a->mcast_join[i].tmgi)) == 0);
+  _EQ_CHECK_INT(a->mcast_leave_len, b->mcast_leave_len);
+  for (int i = 0; i < a->mcast_leave_len; ++i)
+    _F1_CHECK_EXP(memcmp(a->mcast_leave[i].tmgi, b->mcast_leave[i].tmgi, sizeof(a->mcast_leave[i].tmgi)) == 0);
 
   _EQ_CHECK_OPTIONAL_IE(a, b, status, _EQ_CHECK_INT);
   _EQ_CHECK_OPTIONAL_IE(a, b, gNB_DU_Configuration_Query, _EQ_CHECK_INT);
@@ -1979,6 +2046,8 @@ void free_ue_context_mod_req(f1ap_ue_context_mod_req_t *req)
   for (int i = 0; i < req->drbs_rel_len; ++i)
     free_drb_to_release(&req->drbs_rel[i]);
   free(req->drbs_rel);
+  free(req->mcast_join);
+  free(req->mcast_leave);
   free(req->status);
   free(req->gNB_DU_Configuration_Query);
 }

@@ -86,7 +86,16 @@ static const f1ap_message_processing_t f1ap_messages_processing[][3] = {
     {0, 0, 0}, /* PositioningInformationUpdate */
     {0, 0, 0}, /* ReferenceTimeInformationReport */
     {0, 0, 0}, /* ReferenceTimeInformationReportingControl */
-    {DU_handle_BROADCAST_CONTEXT_SETUP_REQUEST, 0, 0} /* BroadcastContextSetup */
+    {DU_handle_BROADCAST_CONTEXT_SETUP_REQUEST, CU_handle_BROADCAST_CONTEXT_SETUP_RESPONSE, 0}, /* BroadcastContextSetup */
+    {DU_handle_BROADCAST_CONTEXT_RELEASE_COMMAND, CU_handle_BROADCAST_CONTEXT_RELEASE_COMPLETE, 0}, /* BroadcastContextRelease */
+    {0, 0, 0}, /* BroadcastContextReleaseRequest */
+    {0, 0, 0}, /* BroadcastContextModification */
+    {0, 0, 0}, /* MulticastGroupPaging */
+    {DU_handle_MULTICAST_CONTEXT_SETUP_REQUEST, CU_handle_MULTICAST_CONTEXT_SETUP_RESPONSE, 0}, /* MulticastContextSetup */
+    {DU_handle_MULTICAST_CONTEXT_RELEASE_COMMAND, CU_handle_MULTICAST_CONTEXT_RELEASE_COMPLETE, 0}, /* MulticastContextRelease */
+    {0, 0, 0}, /* MulticastContextReleaseRequest */
+    {0, 0, 0}, /* MulticastContextModification */
+    {CU_handle_MULTICAST_DISTRIBUTION_SETUP_REQUEST, DU_handle_MULTICAST_DISTRIBUTION_SETUP_RESPONSE, 0} /* MulticastDistributionSetup */
 };
 
 const char *f1ap_direction2String(int f1ap_dir) {

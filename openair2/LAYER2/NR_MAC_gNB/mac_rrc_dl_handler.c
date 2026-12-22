@@ -64,6 +64,81 @@ bool DURecvCb(protocol_ctxt_t *ctxt_pP,
   return true;
 }
 
+/* The multicast sessions of a DU behind an F1 split: the CU sets each one up (Multicast Context Setup) before its
+ * first member joins, and names it by its TMGI in the UE's Multicast MBS Session Setup List; the G-RNTI comes with
+ * the group, created on the first member. The F1-U tunnel of the session's MRB is registered with
+ * NR_PDCP_MBS_DU_MCAST_ID(MRB). */
+#define NR_PDCP_MBS_DU_MCAST_ID(mrb_id) ((3ULL << 32) | (mrb_id))
+#define DU_MBS_MAX_MULTICAST 8
+static struct {
+  bool used;
+  uint8_t tmgi[6];
+  long mrb_id;
+  rnti_t g_rnti;
+} du_mcast[DU_MBS_MAX_MULTICAST];
+static pthread_mutex_t du_mcast_lock = PTHREAD_MUTEX_INITIALIZER;
+
+static long du_mcast_mrb(const uint8_t *tmgi)
+{
+  long mrb = 0;
+  pthread_mutex_lock(&du_mcast_lock);
+  for (int i = 0; i < DU_MBS_MAX_MULTICAST && mrb == 0; i++)
+    if (du_mcast[i].used && memcmp(du_mcast[i].tmgi, tmgi, 6) == 0)
+      mrb = du_mcast[i].mrb_id;
+  pthread_mutex_unlock(&du_mcast_lock);
+  return mrb;
+}
+
+void du_mcast_set_g_rnti(long mrb_id, rnti_t g_rnti)
+{
+  pthread_mutex_lock(&du_mcast_lock);
+  for (int i = 0; i < DU_MBS_MAX_MULTICAST; i++)
+    if (du_mcast[i].used && du_mcast[i].mrb_id == mrb_id)
+      du_mcast[i].g_rnti = g_rnti;
+  pthread_mutex_unlock(&du_mcast_lock);
+}
+
+/* The PDCP PDUs of a multicast MRB, from the CU over F1-U: to the PTM RLC entity of the session's group, once it has
+ * its first member; dropped before, as nobody receives the session yet */
+static bool mbs_du_f1u_mcast_recv(protocol_ctxt_t *ctxt_pP,
+                                  const srb_flag_t srb_flagP,
+                                  const rb_id_t rb_idP,
+                                  const mui_t muiP,
+                                  const confirm_t confirmP,
+                                  const sdu_size_t sdu_buffer_sizeP,
+                                  unsigned char *const sdu_buffer_pP,
+                                  const pdcp_transmission_mode_t modeP,
+                                  const uint32_t *sourceL2Id,
+                                  const uint32_t *destinationL2Id)
+{
+  rnti_t g_rnti = 0;
+  pthread_mutex_lock(&du_mcast_lock);
+  for (int i = 0; i < DU_MBS_MAX_MULTICAST && g_rnti == 0; i++)
+    if (du_mcast[i].used && du_mcast[i].mrb_id == rb_idP)
+      g_rnti = du_mcast[i].g_rnti;
+  pthread_mutex_unlock(&du_mcast_lock);
+  if (g_rnti != 0)
+    nr_rlc_mrb_recv_sdu(g_rnti, rb_idP, sdu_buffer_pP, sdu_buffer_sizeP);
+  return true;
+}
+
+/* The PDCP PDUs of a broadcast MRB, from the CU over F1-U: to the PTM RLC entity of the session's G-RNTI. The tunnel is
+ * registered with the session's PDCP context id, which carries the G-RNTI, and with the MRB as its bearer. */
+static bool mbs_du_f1u_recv(protocol_ctxt_t *ctxt_pP,
+                            const srb_flag_t srb_flagP,
+                            const rb_id_t rb_idP,
+                            const mui_t muiP,
+                            const confirm_t confirmP,
+                            const sdu_size_t sdu_buffer_sizeP,
+                            unsigned char *const sdu_buffer_pP,
+                            const pdcp_transmission_mode_t modeP,
+                            const uint32_t *sourceL2Id,
+                            const uint32_t *destinationL2Id)
+{
+  nr_rlc_mrb_recv_sdu(NR_PDCP_MBS_G_RNTI(ctxt_pP->rntiMaybeUEid), rb_idP, sdu_buffer_pP, sdu_buffer_sizeP);
+  return true;
+}
+
 /** @brief Fill and send request to create GTP-U tunnel on F1 */
 static f1ap_up_tnl_t f1_drb_gtpu_create(const gtpv1u_gnb_create_tunnel_req_t *req)
 {
@@ -1033,6 +1108,78 @@ void ue_context_modification_request(const f1ap_ue_context_mod_req_t *req)
 
   /* free the memory we allocated above */
   free_ue_context_mod_resp(&resp);
+
+  /* the multicast sessions the UE joins and leaves (TS 38.473 §9.2.2.7, Multicast MBS Session Setup/Remove List): the
+   * session was set up before, by the Multicast Context Setup; joining configures the UE for it, which the DU sends
+   * to the CU as a new CellGroupConfig (UE Context Modification Required) */
+  for (int i = 0; i < req->mcast_join_len; i++) {
+    f1ap_multicast_ue_join_t join = {.gNB_CU_ue_id = req->gNB_CU_ue_id, .gNB_DU_ue_id = req->gNB_DU_ue_id};
+    memcpy(join.tmgi, req->mcast_join[i].tmgi, sizeof(join.tmgi));
+    join.mrb_id = du_mcast_mrb(join.tmgi);
+    if (join.mrb_id == 0)
+      LOG_E(NR_MAC, "MBS: UE %04x joins a multicast session this DU has not set up\n", req->gNB_DU_ue_id);
+    else
+      multicast_ue_join(&join);
+  }
+  for (int i = 0; i < req->mcast_leave_len; i++) {
+    f1ap_multicast_ue_leave_t leave = {.gNB_CU_ue_id = req->gNB_CU_ue_id, .gNB_DU_ue_id = req->gNB_DU_ue_id};
+    memcpy(leave.tmgi, req->mcast_leave[i].tmgi, sizeof(leave.tmgi));
+    leave.mrb_id = du_mcast_mrb(leave.tmgi);
+    multicast_ue_leave(&leave);
+  }
+}
+
+/* Multicast Context Setup, at a DU behind an F1 split (TS 38.473 §8.14.3, §8.14.6): the session is noted, and its MRB
+ * gets an F1-U tunnel, which the DU offers the CU in the Multicast Distribution Setup Request. The DU's id of the
+ * session is its MRB id. The group itself is created with the first member, as in one node. */
+bool multicast_context_setup(const f1ap_multicast_ctx_setup_t *req, f1ap_multicast_distribution_setup_t *dist)
+{
+  const instance_t f1inst = get_f1_gtp_instance();
+  DevAssert(f1inst >= 0);
+  gtpv1u_gnb_create_tunnel_req_t treq = {.ue_id = NR_PDCP_MBS_DU_MCAST_ID(req->mrb_id), .incoming_rb_id = req->mrb_id, .pdusession_id = req->mrb_id};
+  treq.dst_addr.length = 32; /* receive-only, 0.0.0.0 */
+  gtpv1u_gnb_create_tunnel_resp_t tresp = {0};
+  if (gtpv1u_create_ngu_tunnel(f1inst, &treq, &tresp, mbs_du_f1u_mcast_recv, NULL, NULL) < 0 || tresp.gnb_addr.length != sizeof(in_addr_t)) {
+    LOG_E(NR_MAC, "MBS: no F1-U tunnel for multicast MRB %ld\n", req->mrb_id);
+    return false;
+  }
+  pthread_mutex_lock(&du_mcast_lock);
+  int i = 0;
+  while (i < DU_MBS_MAX_MULTICAST && du_mcast[i].used && du_mcast[i].mrb_id != req->mrb_id)
+    i++;
+  if (i < DU_MBS_MAX_MULTICAST) {
+    du_mcast[i].used = true;
+    memcpy(du_mcast[i].tmgi, req->tmgi, sizeof(du_mcast[i].tmgi));
+    du_mcast[i].mrb_id = req->mrb_id;
+    du_mcast[i].g_rnti = 0;
+  }
+  pthread_mutex_unlock(&du_mcast_lock);
+  if (i == DU_MBS_MAX_MULTICAST) {
+    LOG_E(NR_MAC, "MBS: more than %d multicast sessions\n", DU_MBS_MAX_MULTICAST);
+    return false;
+  }
+  *dist = (f1ap_multicast_distribution_setup_t){
+      .gNB_cu_mbs_f1ap_id = req->gNB_cu_mbs_f1ap_id,
+      .gNB_du_mbs_f1ap_id = req->mrb_id,
+      .mrb_id = req->mrb_id,
+      .du_f1u_teid = tresp.gnb_NGu_teid,
+  };
+  memcpy(&dist->du_f1u_addr, tresp.gnb_addr.buffer, sizeof(dist->du_f1u_addr));
+  return true;
+}
+
+/* Multicast Context Release, at a DU behind an F1 split: the session's F1-U tunnel goes. Its group went with its last
+ * member already. */
+void multicast_context_release(const f1ap_multicast_ctx_release_t *req)
+{
+  const long mrb_id = req->gNB_du_mbs_f1ap_id;
+  newGtpuDeleteOneTunnel(get_f1_gtp_instance(), NR_PDCP_MBS_DU_MCAST_ID(mrb_id), mrb_id);
+  pthread_mutex_lock(&du_mcast_lock);
+  for (int i = 0; i < DU_MBS_MAX_MULTICAST; i++)
+    if (du_mcast[i].used && du_mcast[i].mrb_id == mrb_id)
+      du_mcast[i].used = false;
+  pthread_mutex_unlock(&du_mcast_lock);
+  LOG_A(NR_MAC, "MBS: multicast session of MRB %ld released\n", mrb_id);
 }
 
 void ue_context_modification_confirm(const f1ap_ue_context_modif_confirm_t *confirm)
@@ -1510,13 +1657,35 @@ void broadcast_context_setup(const f1ap_broadcast_ctx_setup_t *req)
   if (!announced)
     LOG_E(NR_MAC, "MBS: this cell does not broadcast SIB20 (du_sibs), so no UE can find the session\n");
 
-  /* The session's MRB. It belongs to the CU-UP's bearer setup, and lands here
-   * only because the PDCP context id is derived from the G-RNTI the MAC just
-   * allocated -- which the CU-UP has no way to learn until the DU reports it
-   * back in the F1AP response. The SN size and t-Reordering are the fixed
-   * values of nr_pdcp_mbs_test.h until the PDCP-Config of the session is
-   * carried over E1. */
   const ue_id_t pdcp_context = NR_PDCP_MBS_CONTEXT_ID(group->g_rnti);
+  if (mac->mac_rrc.broadcast_context_setup_response != NULL) {
+    /* Over F1 the MRB's PDCP entity is in the CU: the DU receives its PDUs on an F1-U tunnel of the MRB and hands them
+     * to the PTM RLC entity of the G-RNTI, and tells the CU the tunnel in its response (TS 38.473 §8.14.1). The DU's
+     * id of the session is the G-RNTI, unique among the DU's sessions. */
+    const instance_t f1inst = get_f1_gtp_instance();
+    DevAssert(f1inst >= 0);
+    /* receive-only: nothing goes back to the CU on it, so its remote address is 0.0.0.0 (an IPv4 address, in bits) */
+    gtpv1u_gnb_create_tunnel_req_t treq = {.ue_id = pdcp_context, .incoming_rb_id = req->mrb_id, .pdusession_id = req->mrb_id};
+    treq.dst_addr.length = 32;
+    gtpv1u_gnb_create_tunnel_resp_t tresp = {0};
+    const int ret = gtpv1u_create_ngu_tunnel(f1inst, &treq, &tresp, mbs_du_f1u_recv, NULL, NULL);
+    if (ret < 0 || tresp.gnb_addr.length != sizeof(in_addr_t)) {
+      LOG_E(NR_MAC, "MBS: no F1-U tunnel for MRB %ld, the session gets no payload\n", req->mrb_id);
+      return;
+    }
+    f1ap_broadcast_ctx_setup_resp_t resp = {
+        .gNB_cu_mbs_f1ap_id = req->gNB_cu_mbs_f1ap_id,
+        .gNB_du_mbs_f1ap_id = group->g_rnti,
+        .mrb_id = req->mrb_id,
+        .du_f1u_teid = tresp.gnb_NGu_teid,
+    };
+    memcpy(&resp.du_f1u_addr, tresp.gnb_addr.buffer, sizeof(resp.du_f1u_addr));
+    mac->mac_rrc.broadcast_context_setup_response(&resp);
+    return;
+  }
+  /* In one node the session's MRB is created here, because the PDCP context id is derived from the G-RNTI the MAC
+   * just allocated. The SN size and t-Reordering are the fixed values of nr_pdcp_mbs_test.h until the PDCP-Config of
+   * the session is carried over E1. */
   nr_pdcp_add_mrb(true, pdcp_context, req->mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
   nr_pdcp_mbs_set_context(pdcp_context, req->mrb_id);
 }
@@ -1531,7 +1700,9 @@ void broadcast_context_release(const f1ap_broadcast_ctx_release_t *req)
   NR_SCHED_LOCK(&mac->sched_lock);
   const nr_mbs_group_t *group = NULL;
   for (nr_mbs_group_t *const *g = mac->UE_info.mbs_group_list; *g != NULL && group == NULL; g++) {
-    if ((*g)->config.broadcast && memcmp((*g)->config.tmgi, req->tmgi, sizeof(req->tmgi)) == 0)
+    if ((*g)->config.broadcast
+        && (req->gNB_du_mbs_f1ap_id != 0 ? (*g)->g_rnti == req->gNB_du_mbs_f1ap_id
+                                         : memcmp((*g)->config.tmgi, req->tmgi, sizeof(req->tmgi)) == 0))
       group = *g;
   }
   if (group == NULL) {
@@ -1547,13 +1718,15 @@ void broadcast_context_release(const f1ap_broadcast_ctx_release_t *req)
   nr_mac_update_mcch(cell, false);
   NR_SCHED_UNLOCK(&mac->sched_lock);
 
-  /* the MRB was created here, so it goes here too */
-  nr_pdcp_mbs_set_context(0, mrb_id);
-  nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(g_rnti));
-  LOG_A(NR_MAC,
-        "MBS: broadcast session for TMGI %02x%02x%02x%02x%02x%02x released, G-RNTI %04x\n",
-        req->tmgi[0], req->tmgi[1], req->tmgi[2], req->tmgi[3], req->tmgi[4], req->tmgi[5],
-        g_rnti);
+  if (mac->mac_rrc.broadcast_context_setup_response != NULL) {
+    /* over F1 the MRB is in the CU, the DU has its F1-U tunnel */
+    newGtpuDeleteOneTunnel(get_f1_gtp_instance(), NR_PDCP_MBS_CONTEXT_ID(g_rnti), mrb_id);
+  } else {
+    /* in one node the MRB was created here, so it goes here too */
+    nr_pdcp_mbs_set_context(0, mrb_id);
+    nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(g_rnti));
+  }
+  LOG_A(NR_MAC, "MBS: broadcast session released, G-RNTI %04x\n", g_rnti);
 }
 
 /* A UE joins a multicast session, at the DU (TS 38.473: Multicast Context
@@ -1617,8 +1790,13 @@ void multicast_ue_join(const f1ap_multicast_ue_join_t *req)
     /* The session's MRB. As for broadcast, it lands here because its PDCP
      * context is derived from the G-RNTI the MAC just allocated; and so does
      * telling the session's shared NG-U tunnel where to deliver. */
-    nr_pdcp_add_mrb(true, NR_PDCP_MBS_CONTEXT_ID(g_rnti), req->mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
-    nr_pdcp_mbs_set_context(NR_PDCP_MBS_CONTEXT_ID(g_rnti), NR_PDCP_MBS_MULTICAST_KEY(req->mrb_id));
+    if (mac->mac_rrc.broadcast_context_setup_response != NULL) {
+      /* over F1 the MRB's PDCP entity is in the CU: the session's F1-U tunnel now has a group to deliver to */
+      du_mcast_set_g_rnti(req->mrb_id, g_rnti);
+    } else {
+      nr_pdcp_add_mrb(true, NR_PDCP_MBS_CONTEXT_ID(g_rnti), req->mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
+      nr_pdcp_mbs_set_context(NR_PDCP_MBS_CONTEXT_ID(g_rnti), NR_PDCP_MBS_MULTICAST_KEY(req->mrb_id));
+    }
   }
   if (!joined)
     LOG_E(NR_MAC, "MBS: UE %04x cannot join the multicast group G-RNTI %04x\n", req->gNB_DU_ue_id, g_rnti);
@@ -1650,8 +1828,12 @@ void multicast_ue_leave(const f1ap_multicast_ue_leave_t *req)
     nr_mac_release_mbs_group(mac, g_rnti);
   NR_SCHED_UNLOCK(&mac->sched_lock);
   if (empty) {
-    nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
-    nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(g_rnti));
+    if (mac->mac_rrc.broadcast_context_setup_response != NULL) {
+      du_mcast_set_g_rnti(mrb_id, 0);
+    } else {
+      nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
+      nr_pdcp_remove_UE(NR_PDCP_MBS_CONTEXT_ID(g_rnti));
+    }
     LOG_A(NR_MAC,
           "MBS: last member left, multicast group for TMGI %02x%02x%02x%02x%02x%02x on G-RNTI %04x released\n",
           req->tmgi[0], req->tmgi[1], req->tmgi[2], req->tmgi[3], req->tmgi[4], req->tmgi[5], g_rnti);
