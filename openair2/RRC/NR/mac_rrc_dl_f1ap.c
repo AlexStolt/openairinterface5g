@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: LicenseRef-CSSL-1.0
  */
 
+#include "openair2/LAYER2/nr_pdcp/nr_pdcp_oai_api.h"
 #include <netinet/in.h>
 #include <netinet/sctp.h>
 #include <stdbool.h>
@@ -174,29 +175,133 @@ static void broadcast_context_setup_f1ap(sctp_assoc_t assoc_id, const f1ap_broad
   itti_send_msg_to_task(TASK_CU_F1, 0, msg);
 }
 
-/* Broadcast Context Release (TS 38.473 §8.14.2) is not encoded yet, so a split
- * DU is not told and keeps the session on the air. */
+/* Broadcast Context Release (TS 38.473 §8.14.2): the DU takes the session off the air, the CU releases the MRB's PDCP
+ * entity and its F1-U tunnel. The CU's MBS F1AP id of a broadcast session is its MRB id. */
 static void broadcast_context_release_f1ap(sctp_assoc_t assoc_id, const f1ap_broadcast_ctx_release_t *req)
 {
-  (void)assoc_id;
-  (void)req;
-  LOG_E(F1AP, "MBS: release of a broadcast context is not supported over F1 yet, the DU keeps the session\n");
+  DevAssert(req != NULL);
+  MessageDef *msg = itti_alloc_new_message(TASK_RRC_GNB, 0, F1AP_BROADCAST_CONTEXT_RELEASE_CMD);
+  msg->ittiMsgHeader.originInstance = assoc_id;
+  F1AP_BROADCAST_CONTEXT_RELEASE_CMD(msg) = *req;
+  itti_send_msg_to_task(TASK_CU_F1, 0, msg);
+  nr_pdcp_mbs_cu_release_broadcast_mrb(req->gNB_cu_mbs_f1ap_id);
 }
 
-/* Multicast Context Setup and the multicast part of UE Context Modification
- * (TS 38.473) are not encoded yet, so a split DU does not learn about the join. */
+/* Multicast over F1 (TS 38.473 §8.14.3, §8.14.6, §8.3.4): the first member of a session at the DU makes the CU set
+ * up the session there (Multicast Context Setup); the DU answers with the F1-U tunnel of its MRB (Multicast
+ * Distribution Setup), and only then are the members joined, in a UE Context Modification with the Multicast MBS
+ * Session Setup List, so that a UE never joins a session the DU does not have yet. The last member's leave releases
+ * it (Multicast Context Release). The CU's MBS F1AP id of a multicast session is NR_PDCP_MBS_MULTICAST_KEY(MRB). */
+#define CU_MBS_MAX_MULTICAST 8
+#define CU_MBS_MAX_PENDING 16
+static struct {
+  bool used;
+  bool ready;
+  uint8_t tmgi[6];
+  long mrb_id;
+  sctp_assoc_t du;
+  int members;
+  int num_pending;
+  struct {
+    uint32_t cu_ue_id;
+    uint32_t du_ue_id;
+  } pending[CU_MBS_MAX_PENDING];
+} cu_mcast[CU_MBS_MAX_MULTICAST];
+
+static void mcast_ue_mod(sctp_assoc_t du, uint32_t cu_ue_id, uint32_t du_ue_id, const uint8_t *tmgi, bool join)
+{
+  f1ap_mbs_session_t s;
+  memcpy(s.tmgi, tmgi, sizeof(s.tmgi));
+  f1ap_ue_context_mod_req_t mod = {.gNB_CU_ue_id = cu_ue_id, .gNB_DU_ue_id = du_ue_id};
+  if (join) {
+    mod.mcast_join_len = 1;
+    mod.mcast_join = &s;
+  } else {
+    mod.mcast_leave_len = 1;
+    mod.mcast_leave = &s;
+  }
+  ue_context_modification_request_f1ap(du, &mod);
+}
+
 static void multicast_ue_join_f1ap(sctp_assoc_t assoc_id, const f1ap_multicast_ue_join_t *req)
 {
-  (void)assoc_id;
-  (void)req;
-  LOG_E(F1AP, "MBS: a multicast join is not supported over F1 yet, the DU does not configure the UE\n");
+  int k = 0;
+  while (k < CU_MBS_MAX_MULTICAST && !(cu_mcast[k].used && memcmp(cu_mcast[k].tmgi, req->tmgi, 6) == 0))
+    k++;
+  if (k == CU_MBS_MAX_MULTICAST) {
+    k = 0;
+    while (k < CU_MBS_MAX_MULTICAST && cu_mcast[k].used)
+      k++;
+    if (k == CU_MBS_MAX_MULTICAST) {
+      LOG_E(F1AP, "MBS: more than %d multicast sessions over F1\n", CU_MBS_MAX_MULTICAST);
+      return;
+    }
+    memset(&cu_mcast[k], 0, sizeof(cu_mcast[k]));
+    cu_mcast[k].used = true;
+    memcpy(cu_mcast[k].tmgi, req->tmgi, 6);
+    cu_mcast[k].mrb_id = req->mrb_id;
+    cu_mcast[k].du = assoc_id;
+    MessageDef *msg = itti_alloc_new_message(TASK_RRC_GNB, 0, F1AP_MULTICAST_CONTEXT_SETUP_REQ);
+    msg->ittiMsgHeader.originInstance = assoc_id;
+    f1ap_multicast_ctx_setup_t *cs = &F1AP_MULTICAST_CONTEXT_SETUP_REQ(msg);
+    *cs = (f1ap_multicast_ctx_setup_t){.gNB_cu_mbs_f1ap_id = NR_PDCP_MBS_MULTICAST_KEY(req->mrb_id), .mrb_id = req->mrb_id, .sst = 1};
+    memcpy(cs->tmgi, req->tmgi, sizeof(cs->tmgi));
+    itti_send_msg_to_task(TASK_CU_F1, 0, msg);
+  }
+  cu_mcast[k].members++;
+  if (cu_mcast[k].ready) {
+    mcast_ue_mod(assoc_id, req->gNB_CU_ue_id, req->gNB_DU_ue_id, req->tmgi, true);
+  } else if (cu_mcast[k].num_pending < CU_MBS_MAX_PENDING) {
+    cu_mcast[k].pending[cu_mcast[k].num_pending].cu_ue_id = req->gNB_CU_ue_id;
+    cu_mcast[k].pending[cu_mcast[k].num_pending].du_ue_id = req->gNB_DU_ue_id;
+    cu_mcast[k].num_pending++;
+  }
+}
+
+/* the DU's F1-U tunnel of the session's MRB is known (Multicast Distribution Setup): the CU puts the MRB's PDCP
+ * entity on it, and joins the members that waited for it */
+void mbs_f1_multicast_distribution_setup(const f1ap_multicast_distribution_setup_t *d)
+{
+  nr_pdcp_mbs_cu_add_multicast_mrb(d->mrb_id, d->du_f1u_addr, d->du_f1u_teid);
+  for (int k = 0; k < CU_MBS_MAX_MULTICAST; k++) {
+    if (!cu_mcast[k].used || cu_mcast[k].mrb_id != d->mrb_id)
+      continue;
+    cu_mcast[k].ready = true;
+    for (int i = 0; i < cu_mcast[k].num_pending; i++)
+      mcast_ue_mod(cu_mcast[k].du, cu_mcast[k].pending[i].cu_ue_id, cu_mcast[k].pending[i].du_ue_id, cu_mcast[k].tmgi, true);
+    cu_mcast[k].num_pending = 0;
+  }
 }
 
 static void multicast_ue_leave_f1ap(sctp_assoc_t assoc_id, const f1ap_multicast_ue_leave_t *req)
 {
-  (void)assoc_id;
-  (void)req;
-  LOG_E(F1AP, "MBS: a multicast leave is not supported over F1 yet, the DU keeps the UE in the group\n");
+  int k = 0;
+  while (k < CU_MBS_MAX_MULTICAST && !(cu_mcast[k].used && memcmp(cu_mcast[k].tmgi, req->tmgi, 6) == 0))
+    k++;
+  if (k == CU_MBS_MAX_MULTICAST) {
+    LOG_W(F1AP, "MBS: multicast leave of a session the DU does not have\n");
+    return;
+  }
+  /* a member still waiting for the session never joined at the DU */
+  for (int i = 0; i < cu_mcast[k].num_pending; i++) {
+    if (cu_mcast[k].pending[i].cu_ue_id == req->gNB_CU_ue_id) {
+      cu_mcast[k].pending[i] = cu_mcast[k].pending[--cu_mcast[k].num_pending];
+      cu_mcast[k].members--;
+      goto last;
+    }
+  }
+  mcast_ue_mod(assoc_id, req->gNB_CU_ue_id, req->gNB_DU_ue_id, req->tmgi, false);
+  cu_mcast[k].members--;
+last:
+  if (cu_mcast[k].members > 0)
+    return;
+  MessageDef *msg = itti_alloc_new_message(TASK_RRC_GNB, 0, F1AP_MULTICAST_CONTEXT_RELEASE_CMD);
+  msg->ittiMsgHeader.originInstance = cu_mcast[k].du;
+  F1AP_MULTICAST_CONTEXT_RELEASE_CMD(msg) =
+      (f1ap_multicast_ctx_release_t){.gNB_cu_mbs_f1ap_id = NR_PDCP_MBS_MULTICAST_KEY(cu_mcast[k].mrb_id), .gNB_du_mbs_f1ap_id = cu_mcast[k].mrb_id};
+  itti_send_msg_to_task(TASK_CU_F1, 0, msg);
+  nr_pdcp_mbs_cu_release_multicast_mrb(cu_mcast[k].mrb_id);
+  cu_mcast[k].used = false;
 }
 
 void mac_rrc_dl_f1ap_init(nr_mac_rrc_dl_if_t *mac_rrc)

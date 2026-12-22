@@ -4137,6 +4137,16 @@ void *rrc_gnb_task(void *args_p)
         free_trp_information_resp(&F1AP_TRP_INFORMATION_RESP(msg_p));
         break;
 
+      case F1AP_MULTICAST_DISTRIBUTION_SETUP_REQ:
+        mbs_f1_multicast_distribution_setup(&F1AP_MULTICAST_DISTRIBUTION_SETUP_REQ(msg_p));
+        break;
+
+      case F1AP_BROADCAST_CONTEXT_SETUP_RESP:
+        nr_pdcp_mbs_cu_add_broadcast_mrb(F1AP_BROADCAST_CONTEXT_SETUP_RESP(msg_p).mrb_id,
+                                         F1AP_BROADCAST_CONTEXT_SETUP_RESP(msg_p).du_f1u_addr,
+                                         F1AP_BROADCAST_CONTEXT_SETUP_RESP(msg_p).du_f1u_teid);
+        break;
+
       case F1AP_TRP_INFORMATION_FAILURE:
         rrc_CU_process_trp_information_failure(&F1AP_TRP_INFORMATION_FAILURE(msg_p));
         break;

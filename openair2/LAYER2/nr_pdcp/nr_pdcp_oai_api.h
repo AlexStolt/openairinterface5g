@@ -5,6 +5,7 @@
 #ifndef NR_PDCP_OAI_API_H
 #define NR_PDCP_OAI_API_H
 
+#include <netinet/in.h>
 #include <assertions.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -42,6 +43,8 @@ void nr_pdcp_add_drb(int is_gnb,
  * context of the UE, and its SDUs go to the PDU session the multicast session is associated with (TS 23.247 §7.2.1.3) */
 #define NR_PDCP_MBS_CONTEXT_ID(g_rnti) ((1ULL << 32) | (g_rnti))
 #define NR_PDCP_MBS_G_RNTI(context_id) ((rnti_t)((context_id) & 0xffff))
+/* the PDCP context of a broadcast MRB in a CU, whose G-RNTI is in the DU: by the MRB */
+#define NR_PDCP_MBS_CU_CONTEXT_ID(mrb_id) ((2ULL << 32) | (mrb_id))
 /* The key a multicast session's shared NG-U tunnel delivers to, in place of the MRB: broadcast and multicast sessions
  * number their MRBs independently, so the same MRB-Identity can name one of each. nr_pdcp_mbs_set_context() and
  * nr_pdcp_mbs_broadcast_deliver() take either. It travels through GTP-U as the 8-bit PDU session ID of the tunnel,
@@ -123,6 +126,10 @@ int nr_pdcp_get_num_ues(ue_id_t *ue_list, int len);
 
 /* Hand a broadcast session's payload to its MRB. Shaped as a gtpCallbackSDAP
  * so the broadcast GTP-U tunnel can call it. */
+void nr_pdcp_mbs_cu_add_broadcast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid);
+void nr_pdcp_mbs_cu_release_broadcast_mrb(int mrb_id);
+void nr_pdcp_mbs_cu_add_multicast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid);
+void nr_pdcp_mbs_cu_release_multicast_mrb(int mrb_id);
 void nr_pdcp_mbs_set_context(ue_id_t context_id, int mrb_id);
 bool nr_pdcp_mbs_broadcast_deliver(protocol_ctxt_t *ctxt_pP,
                                    const ue_id_t ue_id,

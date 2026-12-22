@@ -138,6 +138,13 @@ static void trp_information_failure_f1ap(const f1ap_trp_information_failure_t *f
   itti_send_msg_to_task(TASK_DU_F1, 0, msg);
 }
 
+static void broadcast_context_setup_response_f1ap(const f1ap_broadcast_ctx_setup_resp_t *resp)
+{
+  MessageDef *msg = itti_alloc_new_message(TASK_MAC_GNB, 0, F1AP_BROADCAST_CONTEXT_SETUP_RESP);
+  F1AP_BROADCAST_CONTEXT_SETUP_RESP(msg) = *resp;
+  itti_send_msg_to_task(TASK_DU_F1, 0, msg);
+}
+
 static void positioning_information_response_f1ap(const f1ap_positioning_information_resp_t *resp)
 {
   MessageDef *msg = itti_alloc_new_message(TASK_MAC_GNB, 0, F1AP_POSITIONING_INFORMATION_RESP);
@@ -180,6 +187,7 @@ void mac_rrc_ul_f1ap_init(struct nr_mac_rrc_ul_if_s *mac_rrc)
   mac_rrc->initial_ul_rrc_message_transfer = initial_ul_rrc_message_transfer_f1ap;
   mac_rrc->trp_information_response = trp_information_response_f1ap;
   mac_rrc->trp_information_failure = trp_information_failure_f1ap;
+  mac_rrc->broadcast_context_setup_response = broadcast_context_setup_response_f1ap;
   mac_rrc->positioning_information_response = positioning_information_response_f1ap;
   mac_rrc->positioning_activation_response = positioning_activation_response_f1ap;
   mac_rrc->positioning_measurement_response = positioning_measurement_response_f1ap;

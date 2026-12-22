@@ -39,6 +39,7 @@
 #include "nr_pdcp_timer_thread.h"
 #include "nr_pdcp_ue_manager.h"
 #include "openair2/F1AP/f1ap_common.h"
+#include "nr_pdcp_mbs_test.h"
 #include "openair2/F1AP/f1ap_ids.h"
 #include "openair2/SDAP/nr_sdap/nr_sdap.h"
 #include "openair2/LAYER2/PDCP_v10.1.0/pdcp.h"
@@ -584,8 +585,14 @@ static void deliver_sdu_mrb(void *_ue, nr_pdcp_entity_t *entity, char *buf, int 
 
 static void deliver_pdu_mrb_gnb(void *deliver_pdu_data, ue_id_t ue_id, int mrb_id, char *buf, int size, int sdu_id)
 {
+  if (NODE_IS_CU(node_type)) {
+    /* the PTM RLC entity is in the DU: on the MRB's F1-U tunnel, nr_pdcp_mbs_cu_add_broadcast_mrb() */
+    const f1ap_cudu_inst_t *inst = getCxt(0);
+    DevAssert(inst);
+    gtpv1uSendDirect(inst->gtpInst, ue_id, mrb_id, (uint8_t *)buf, size, false, false);
+    return;
+  }
   /* the PTM RLC entity of the MRB is in the RLC context of the G-RNTI, in the same node */
-  DevAssert(!NODE_IS_CU(node_type));
   nr_rlc_mrb_recv_sdu(NR_PDCP_MBS_G_RNTI(ue_id), mrb_id, (uint8_t *)buf, size);
 }
 
@@ -1147,6 +1154,57 @@ void nr_pdcp_mbs_set_context(ue_id_t context_id, int mrb_id)
     LOG_E(PDCP, "MBS: more than %d broadcast sessions, MRB %d gets no payload\n", NR_PDCP_MBS_MAX_BROADCAST, mrb_id);
   else if (context_id != 0)
     LOG_I(PDCP, "MBS: broadcast payload of MRB %d will go to PDCP context %lu\n", mrb_id, context_id);
+}
+
+/* A broadcast MRB in a CU (TS 38.473 §8.14.1): its PDCP entity is here, its PTM RLC entity in the DU, which gave the
+ * F1-U tunnel to send the PDUs on in its Broadcast Context Setup Response. The PDCP context is the CU's own,
+ * NR_PDCP_MBS_CU_CONTEXT_ID(), as the G-RNTI stays in the DU. */
+void nr_pdcp_mbs_cu_add_broadcast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid)
+{
+  const f1ap_cudu_inst_t *inst = getCxt(0);
+  DevAssert(inst);
+  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(mrb_id);
+  transport_layer_addr_t addr = {.length = sizeof(du_addr) * 8}; /* in bits */
+  memcpy(addr.buffer, &du_addr, sizeof(du_addr));
+  newGtpuCreateTunnel(inst->gtpInst, context, mrb_id, mrb_id, du_teid, addr, NULL, NULL, NULL);
+  nr_pdcp_add_mrb(true, context, mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
+  nr_pdcp_mbs_set_context(context, mrb_id);
+  LOG_I(PDCP, "MBS: broadcast MRB %d to the DU on F1-U TEID 0x%x\n", mrb_id, du_teid);
+}
+
+/* A multicast MRB in a CU: as a broadcast one, on the F1-U tunnel the DU gave in its Multicast Distribution Setup
+ * Request, its payload from the session's shared NG-U tunnel keyed by NR_PDCP_MBS_MULTICAST_KEY() */
+void nr_pdcp_mbs_cu_add_multicast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid)
+{
+  const f1ap_cudu_inst_t *inst = getCxt(0);
+  DevAssert(inst);
+  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
+  transport_layer_addr_t addr = {.length = sizeof(du_addr) * 8}; /* in bits */
+  memcpy(addr.buffer, &du_addr, sizeof(du_addr));
+  newGtpuCreateTunnel(inst->gtpInst, context, mrb_id, mrb_id, du_teid, addr, NULL, NULL, NULL);
+  nr_pdcp_add_mrb(true, context, mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
+  nr_pdcp_mbs_set_context(context, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
+  LOG_I(PDCP, "MBS: multicast MRB %d to the DU on F1-U TEID 0x%x\n", mrb_id, du_teid);
+}
+
+void nr_pdcp_mbs_cu_release_multicast_mrb(int mrb_id)
+{
+  const f1ap_cudu_inst_t *inst = getCxt(0);
+  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
+  nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
+  nr_pdcp_remove_UE(context);
+  if (inst)
+    newGtpuDeleteOneTunnel(inst->gtpInst, context, mrb_id);
+}
+
+void nr_pdcp_mbs_cu_release_broadcast_mrb(int mrb_id)
+{
+  const f1ap_cudu_inst_t *inst = getCxt(0);
+  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(mrb_id);
+  nr_pdcp_mbs_set_context(0, mrb_id);
+  nr_pdcp_remove_UE(context);
+  if (inst)
+    newGtpuDeleteOneTunnel(inst->gtpInst, context, mrb_id);
 }
 
 /* Hand a broadcast session's payload to its MRB.

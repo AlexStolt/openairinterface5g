@@ -851,6 +851,8 @@ typedef struct nr_mac_rrc_ul_if_s {
   positioning_activation_response_func_t positioning_activation_response;
   positioning_measurement_response_func_t positioning_measurement_response;
   positioning_measurement_failure_func_t positioning_measurement_failure;
+  /* only over F1: in one node the CU-UP and the DU share the MRB's PDCP entity, and nothing needs to be answered */
+  broadcast_context_setup_response_func_t broadcast_context_setup_response;
 } nr_mac_rrc_ul_if_t;
 
 typedef struct measgap_config {

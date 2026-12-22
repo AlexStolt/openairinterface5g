@@ -45,6 +45,8 @@ byte_array_t encode_cellgroup_config(const NR_CellGroupConfig_t *cellGroup);
 void broadcast_context_setup(const f1ap_broadcast_ctx_setup_t *req);
 void broadcast_context_release(const f1ap_broadcast_ctx_release_t *req);
 void multicast_ue_join(const f1ap_multicast_ue_join_t *req);
+bool multicast_context_setup(const f1ap_multicast_ctx_setup_t *req, f1ap_multicast_distribution_setup_t *dist);
+void multicast_context_release(const f1ap_multicast_ctx_release_t *req);
 void multicast_ue_leave(const f1ap_multicast_ue_leave_t *req);
 
 #endif /* MAC_RRC_DL_HANDLER_H */

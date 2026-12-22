@@ -134,6 +134,18 @@ void *F1AP_CU_task(void *arg)
         CU_send_RESET_ACKNOWLEDGE(assoc_id, &F1AP_RESET_ACK(received_msg));
         break;
 
+      case F1AP_MULTICAST_CONTEXT_SETUP_REQ: // from rrc
+        CU_send_MULTICAST_CONTEXT_SETUP_REQUEST(assoc_id, &F1AP_MULTICAST_CONTEXT_SETUP_REQ(received_msg));
+        break;
+
+      case F1AP_MULTICAST_CONTEXT_RELEASE_CMD: // from rrc
+        CU_send_MULTICAST_CONTEXT_RELEASE_COMMAND(assoc_id, &F1AP_MULTICAST_CONTEXT_RELEASE_CMD(received_msg));
+        break;
+
+      case F1AP_BROADCAST_CONTEXT_RELEASE_CMD: // from rrc
+        CU_send_BROADCAST_CONTEXT_RELEASE_COMMAND(assoc_id, &F1AP_BROADCAST_CONTEXT_RELEASE_CMD(received_msg));
+        break;
+
       case F1AP_BROADCAST_CONTEXT_SETUP_REQ: // from rrc
         CU_send_BROADCAST_CONTEXT_SETUP_REQUEST(assoc_id, &F1AP_BROADCAST_CONTEXT_SETUP_REQ(received_msg));
         break;

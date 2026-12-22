@@ -10,6 +10,7 @@
 #include "lib/f1ap_interface_management.h"
 #include "lib/f1ap_ue_context.h"
 #include "f1ap_du_task.h"
+#include "f1ap_mbs.h"
 #include <openair3/ocp-gtpu/gtp_itf.h>
 #include "lib/f1ap_positioning.h"
 #include "f1ap_du_positioning.h"
@@ -187,6 +188,10 @@ void *F1AP_DU_task(void *arg)
 
       case F1AP_TRP_INFORMATION_RESP:
         DU_send_TRP_INFORMATION_RESPONSE(assoc_id, &F1AP_TRP_INFORMATION_RESP(msg));
+        break;
+
+      case F1AP_BROADCAST_CONTEXT_SETUP_RESP:
+        DU_send_BROADCAST_CONTEXT_SETUP_RESPONSE(assoc_id, &F1AP_BROADCAST_CONTEXT_SETUP_RESP(msg));
         break;
 
       case F1AP_TRP_INFORMATION_FAILURE:
