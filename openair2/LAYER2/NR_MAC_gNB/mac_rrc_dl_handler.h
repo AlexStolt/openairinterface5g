@@ -47,6 +47,8 @@ void broadcast_context_release(const f1ap_broadcast_ctx_release_t *req);
 void multicast_ue_join(const f1ap_multicast_ue_join_t *req);
 bool multicast_context_setup(const f1ap_multicast_ctx_setup_t *req, f1ap_multicast_distribution_setup_t *dist);
 void multicast_context_release(const f1ap_multicast_ctx_release_t *req);
+/* behind an F1 split: the G-RNTI the multicast session of the MRB is sent on, 0 once its group is gone */
+void du_mcast_set_g_rnti(long mrb_id, rnti_t g_rnti);
 void multicast_ue_leave(const f1ap_multicast_ue_leave_t *req);
 
 #endif /* MAC_RRC_DL_HANDLER_H */

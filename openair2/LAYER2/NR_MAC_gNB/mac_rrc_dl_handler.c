@@ -89,7 +89,7 @@ static long du_mcast_mrb(const uint8_t *tmgi)
   return mrb;
 }
 
-static void du_mcast_set_g_rnti(long mrb_id, rnti_t g_rnti)
+void du_mcast_set_g_rnti(long mrb_id, rnti_t g_rnti)
 {
   pthread_mutex_lock(&du_mcast_lock);
   for (int i = 0; i < DU_MBS_MAX_MULTICAST; i++)
