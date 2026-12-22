@@ -14,6 +14,8 @@
 #include "intertask_interface.h"
 #include "mac_rrc_dl.h"
 #include "nr_rrc_defs.h"
+#include "common/ran_context.h"
+extern RAN_CONTEXT_t RC;
 #include "lib/f1ap_paging.h"
 #include "lib/f1ap_rrc_message_transfer.h"
 #include "lib/f1ap_interface_management.h"
@@ -184,7 +186,7 @@ static void broadcast_context_release_f1ap(sctp_assoc_t assoc_id, const f1ap_bro
   msg->ittiMsgHeader.originInstance = assoc_id;
   F1AP_BROADCAST_CONTEXT_RELEASE_CMD(msg) = *req;
   itti_send_msg_to_task(TASK_CU_F1, 0, msg);
-  nr_pdcp_mbs_cu_release_broadcast_mrb(req->gNB_cu_mbs_f1ap_id);
+  /* the CU-UP releases the MRB's PDCP entity with the session's user plane (BC Bearer Context Release) */
 }
 
 /* Multicast over F1 (TS 38.473 §8.14.3, §8.14.6, §8.3.4): the first member of a session at the DU makes the CU set
@@ -262,7 +264,15 @@ static void multicast_ue_join_f1ap(sctp_assoc_t assoc_id, const f1ap_multicast_u
  * entity on it, and joins the members that waited for it */
 void mbs_f1_multicast_distribution_setup(const f1ap_multicast_distribution_setup_t *d)
 {
-  nr_pdcp_mbs_cu_add_multicast_mrb(d->mrb_id, d->du_f1u_addr, d->du_f1u_teid);
+  /* the CU-UP puts the MRB's PDCP entity on it (TS 37.483 BC Bearer Context Modification of the session's shared
+   * delivery, keyed like it by NR_PDCP_MBS_MULTICAST_KEY()) */
+  const e1ap_bc_bearer_mod_req_t mod = {.gNB_cu_cp_mbs_e1ap_id = 0x100 + (uint32_t)d->mrb_id, /* MBS_MC_E1AP_ID() of NGAP */
+                                        .mrb_id = NR_PDCP_MBS_MULTICAST_KEY(d->mrb_id),
+                                        .du_f1u_addr = d->du_f1u_addr,
+                                        .du_f1u_teid = d->du_f1u_teid};
+  gNB_RRC_INST *rrc = RC.nrrrc[0];
+  if (rrc->cucp_cuup.bc_bearer_context_mod)
+    rrc->cucp_cuup.bc_bearer_context_mod(&mod);
   for (int k = 0; k < CU_MBS_MAX_MULTICAST; k++) {
     if (!cu_mcast[k].used || cu_mcast[k].mrb_id != d->mrb_id)
       continue;
@@ -300,7 +310,7 @@ last:
   F1AP_MULTICAST_CONTEXT_RELEASE_CMD(msg) =
       (f1ap_multicast_ctx_release_t){.gNB_cu_mbs_f1ap_id = NR_PDCP_MBS_MULTICAST_KEY(cu_mcast[k].mrb_id), .gNB_du_mbs_f1ap_id = cu_mcast[k].mrb_id};
   itti_send_msg_to_task(TASK_CU_F1, 0, msg);
-  nr_pdcp_mbs_cu_release_multicast_mrb(cu_mcast[k].mrb_id);
+  /* the CU-UP releases the MRB's PDCP entity with the session's shared delivery (NGAP Distribution Release) */
   cu_mcast[k].used = false;
 }
 

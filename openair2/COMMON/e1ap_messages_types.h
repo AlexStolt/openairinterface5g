@@ -30,6 +30,8 @@
 #define E1AP_SETUP_FAIL(mSGpTR)                           (mSGpTR)->ittiMsg.e1ap_setup_fail
 #define E1AP_BEARER_CONTEXT_SETUP_REQ(mSGpTR)             (mSGpTR)->ittiMsg.e1ap_bearer_setup_req
 #define E1AP_BC_BEARER_CONTEXT_SETUP_REQ(mSGpTR)          (mSGpTR)->ittiMsg.e1ap_bc_bearer_setup_req
+#define E1AP_BC_BEARER_CONTEXT_MOD_REQ(mSGpTR)            (mSGpTR)->ittiMsg.e1ap_bc_bearer_mod_req
+#define E1AP_BC_BEARER_CONTEXT_RELEASE_CMD(mSGpTR)        (mSGpTR)->ittiMsg.e1ap_bc_bearer_release_cmd
 #define E1AP_BEARER_CONTEXT_SETUP_RESP(mSGpTR)            (mSGpTR)->ittiMsg.e1ap_bearer_setup_resp
 #define E1AP_BEARER_CONTEXT_SETUP_FAILURE(mSGpTR)         (mSGpTR)->ittiMsg.e1ap_bearer_setup_fail
 #define E1AP_BEARER_CONTEXT_MODIFICATION_REQ(mSGpTR)      (mSGpTR)->ittiMsg.e1ap_bearer_mod_req
@@ -543,6 +545,21 @@ typedef struct e1ap_bc_bearer_setup_req_s {
   in_addr_t source_addr;
   uint32_t c_teid;
 } e1ap_bc_bearer_setup_req_t;
+
+/* BC Bearer Context Modification Request (TS 37.483 §9.2.2.y): the DU's F1-U tunnel of the session's MRB, on which the
+ * CU-UP sends the MRB's PDCP PDUs once it created the MRB's PDCP entity. mrb_id is the MRB of a broadcast session,
+ * NR_PDCP_MBS_MULTICAST_KEY() of it for a multicast one, as in the setup. */
+typedef struct e1ap_bc_bearer_mod_req_s {
+  uint32_t gNB_cu_cp_mbs_e1ap_id;
+  long mrb_id;
+  in_addr_t du_f1u_addr;
+  uint32_t du_f1u_teid;
+} e1ap_bc_bearer_mod_req_t;
+
+/* BC Bearer Context Release Command (TS 37.483 §9.2.2.z) */
+typedef struct e1ap_bc_bearer_release_cmd_s {
+  uint32_t gNB_cu_cp_mbs_e1ap_id;
+} e1ap_bc_bearer_release_cmd_t;
 
 /** Bearer Context Setup Failure (9.2.2.3 3GPP TS 38.463) */
 typedef struct e1ap_bearer_context_setup_failure_s {

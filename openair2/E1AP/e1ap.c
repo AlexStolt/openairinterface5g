@@ -18,6 +18,21 @@
 #include "gtp_itf.h"
 #include "openair2/LAYER2/nr_pdcp/cucp_cuup_handler.h"
 #include "lib/e1ap_bearer_context_management.h"
+#include "E1AP_BCBearerContextModificationRequest.h"
+#include "E1AP_BCBearerContextModificationResponse.h"
+#include "E1AP_BCBearerContextToModify.h"
+#include "E1AP_BCBearerContextToModifyResponse.h"
+#include "E1AP_BCMRBModifyConfiguration.h"
+#include "E1AP_BCMRBModifyConfiguration-Item.h"
+#include "E1AP_BCMRBSetupModifyResponseList.h"
+#include "E1AP_BCMRBSetupModifyResponseList-Item.h"
+#include "E1AP_BCBearerContextF1U-TNLInfoatDU.h"
+#include "E1AP_MBSF1UInformationAtDU.h"
+#include "E1AP_BCBearerContextReleaseCommand.h"
+#include "E1AP_BCBearerContextReleaseComplete.h"
+#include "E1AP_GTPTunnel.h"
+#include "E1AP_ProtocolIE-Field.h"
+#include "E1AP_InitiatingMessage.h"
 #include "lib/e1ap_interface_management.h"
 
 #ifdef E2_AGENT
@@ -90,7 +105,186 @@ void e1apCUCP_send_BC_BEARER_CONTEXT_SETUP_REQUEST(instance_t instance,
   e1ap_encode_send(CPtype, assoc_id, pdu, 0, __func__);
 }
 
-#define E1AP_NUM_MSG_HANDLERS 30
+/* ---- BC Bearer Context Modification (TS 37.483 §8.3.x), CU-CP -> CU-UP: the DU's F1-U tunnel of an MBS MRB. The
+ * CU-UP's MBS E1AP id of a context is the CU-CP's, as in the setup response. */
+static E1AP_E1AP_PDU_t *encode_bc_bearer_mod_req(const e1ap_bc_bearer_mod_req_t *in)
+{
+  E1AP_E1AP_PDU_t *pdu = calloc_or_fail(1, sizeof(*pdu));
+  pdu->present = E1AP_E1AP_PDU_PR_initiatingMessage;
+  asn1cCalloc(pdu->choice.initiatingMessage, msg);
+  msg->procedureCode = E1AP_ProcedureCode_id_BCBearerContextModification;
+  msg->criticality = E1AP_Criticality_reject;
+  msg->value.present = E1AP_InitiatingMessage__value_PR_BCBearerContextModificationRequest;
+  E1AP_BCBearerContextModificationRequest_t *out = &msg->value.choice.BCBearerContextModificationRequest;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextModificationRequestIEs_t, ie1);
+  ie1->id = E1AP_ProtocolIE_ID_id_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->criticality = E1AP_Criticality_reject;
+  ie1->value.present = E1AP_BCBearerContextModificationRequestIEs__value_PR_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->value.choice.GNB_CU_CP_MBS_E1AP_ID = in->gNB_cu_cp_mbs_e1ap_id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextModificationRequestIEs_t, ie2);
+  ie2->id = E1AP_ProtocolIE_ID_id_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->criticality = E1AP_Criticality_reject;
+  ie2->value.present = E1AP_BCBearerContextModificationRequestIEs__value_PR_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->value.choice.GNB_CU_UP_MBS_E1AP_ID = in->gNB_cu_cp_mbs_e1ap_id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextModificationRequestIEs_t, ie3);
+  ie3->id = E1AP_ProtocolIE_ID_id_BCBearerContextToModify;
+  ie3->criticality = E1AP_Criticality_reject;
+  ie3->value.present = E1AP_BCBearerContextModificationRequestIEs__value_PR_BCBearerContextToModify;
+  asn1cCalloc(ie3->value.choice.BCBearerContextToModify.bcMRBToModifyList, list);
+  asn1cSequenceAdd(list->list, E1AP_BCMRBModifyConfiguration_Item_t, item);
+  item->mrb_ID = in->mrb_id;
+  asn1cCalloc(item->bcBearerContextF1U_TNLInfoatDU, tnl);
+  tnl->present = E1AP_BCBearerContextF1U_TNLInfoatDU_PR_locationindependent;
+  asn1cCalloc(tnl->choice.locationindependent, li);
+  li->mbs_f1u_info_at_DU.present = E1AP_UP_TNL_Information_PR_gTPTunnel;
+  asn1cCalloc(li->mbs_f1u_info_at_DU.choice.gTPTunnel, gtp);
+  TRANSPORT_LAYER_ADDRESS_IPv4_TO_BIT_STRING(in->du_f1u_addr, &gtp->transportLayerAddress);
+  INT32_TO_OCTET_STRING(in->du_f1u_teid, &gtp->gTP_TEID);
+  return pdu;
+}
+
+static int e1apCUUP_handle_BC_BEARER_CONTEXT_MODIFICATION_REQUEST(sctp_assoc_t assoc_id, e1ap_upcp_inst_t *inst, const E1AP_E1AP_PDU_t *pdu)
+{
+  UNUSED(assoc_id);
+  UNUSED(inst);
+  UNUSED(pdu);
+  e1ap_bc_bearer_mod_req_t req = {0};
+  bool have = false;
+  const E1AP_BCBearerContextModificationRequest_t *in = &pdu->choice.initiatingMessage->value.choice.BCBearerContextModificationRequest;
+  for (int i = 0; i < in->protocolIEs.list.count; i++) {
+    const E1AP_BCBearerContextModificationRequestIEs_t *ie = in->protocolIEs.list.array[i];
+    if (ie->id == E1AP_ProtocolIE_ID_id_GNB_CU_CP_MBS_E1AP_ID) {
+      req.gNB_cu_cp_mbs_e1ap_id = ie->value.choice.GNB_CU_CP_MBS_E1AP_ID;
+    } else if (ie->id == E1AP_ProtocolIE_ID_id_BCBearerContextToModify) {
+      const E1AP_BCMRBModifyConfiguration_t *l = ie->value.choice.BCBearerContextToModify.bcMRBToModifyList;
+      if (l == NULL || l->list.count < 1)
+        continue;
+      const E1AP_BCMRBModifyConfiguration_Item_t *item = l->list.array[0];
+      const E1AP_BCBearerContextF1U_TNLInfoatDU_t *tnl = item->bcBearerContextF1U_TNLInfoatDU;
+      if (tnl == NULL || tnl->present != E1AP_BCBearerContextF1U_TNLInfoatDU_PR_locationindependent
+          || tnl->choice.locationindependent->mbs_f1u_info_at_DU.present != E1AP_UP_TNL_Information_PR_gTPTunnel)
+        continue;
+      const E1AP_GTPTunnel_t *gtp = tnl->choice.locationindependent->mbs_f1u_info_at_DU.choice.gTPTunnel;
+      req.mrb_id = item->mrb_ID;
+      BIT_STRING_TO_TRANSPORT_LAYER_ADDRESS_IPv4(&gtp->transportLayerAddress, req.du_f1u_addr);
+      OCTET_STRING_TO_INT32(&gtp->gTP_TEID, req.du_f1u_teid);
+      have = true;
+    }
+  }
+  if (!have) {
+    LOG_E(E1AP, "MBS: BC Bearer Context Modification Request without the DU's F1-U tunnel\n");
+    return -1;
+  }
+  LOG_A(E1AP, "MBS: BC Bearer Context Modification, MRB %ld to the DU's F1-U TEID 0x%x\n", req.mrb_id, req.du_f1u_teid);
+  e1_bc_bearer_context_mod(&req);
+
+  E1AP_E1AP_PDU_t *rsp = calloc_or_fail(1, sizeof(*rsp));
+  rsp->present = E1AP_E1AP_PDU_PR_successfulOutcome;
+  asn1cCalloc(rsp->choice.successfulOutcome, msg);
+  msg->procedureCode = E1AP_ProcedureCode_id_BCBearerContextModification;
+  msg->criticality = E1AP_Criticality_reject;
+  msg->value.present = E1AP_SuccessfulOutcome__value_PR_BCBearerContextModificationResponse;
+  E1AP_BCBearerContextModificationResponse_t *out = &msg->value.choice.BCBearerContextModificationResponse;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextModificationResponseIEs_t, ie1);
+  ie1->id = E1AP_ProtocolIE_ID_id_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->criticality = E1AP_Criticality_reject;
+  ie1->value.present = E1AP_BCBearerContextModificationResponseIEs__value_PR_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->value.choice.GNB_CU_CP_MBS_E1AP_ID = req.gNB_cu_cp_mbs_e1ap_id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextModificationResponseIEs_t, ie2);
+  ie2->id = E1AP_ProtocolIE_ID_id_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->criticality = E1AP_Criticality_reject;
+  ie2->value.present = E1AP_BCBearerContextModificationResponseIEs__value_PR_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->value.choice.GNB_CU_UP_MBS_E1AP_ID = req.gNB_cu_cp_mbs_e1ap_id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextModificationResponseIEs_t, ie3);
+  ie3->id = E1AP_ProtocolIE_ID_id_BCBearerContextToModifyResponse;
+  ie3->criticality = E1AP_Criticality_reject;
+  ie3->value.present = E1AP_BCBearerContextModificationResponseIEs__value_PR_BCBearerContextToModifyResponse;
+  asn1cSequenceAdd(ie3->value.choice.BCBearerContextToModifyResponse.bcMRBSetupModifyResponseList.list, E1AP_BCMRBSetupModifyResponseList_Item_t, ri);
+  ri->mrb_ID = req.mrb_id;
+  e1ap_encode_send(UPtype, assoc_id, rsp, 0, __func__);
+  return 0;
+}
+
+static int e1apCUCP_handle_BC_BEARER_CONTEXT_MODIFICATION_RESPONSE(sctp_assoc_t assoc_id, e1ap_upcp_inst_t *inst, const E1AP_E1AP_PDU_t *pdu)
+{
+  UNUSED(assoc_id);
+  UNUSED(inst);
+  UNUSED(pdu);
+  LOG_A(E1AP, "MBS: the CU-UP set up the MRB on the DU's F1-U tunnel\n");
+  return 0;
+}
+
+/* ---- BC Bearer Context Release (TS 37.483 §8.3.x), CU-CP -> CU-UP */
+static void e1apCUCP_send_BC_BEARER_CONTEXT_RELEASE_COMMAND(sctp_assoc_t assoc_id, uint32_t id)
+{
+  E1AP_E1AP_PDU_t *pdu = calloc_or_fail(1, sizeof(*pdu));
+  pdu->present = E1AP_E1AP_PDU_PR_initiatingMessage;
+  asn1cCalloc(pdu->choice.initiatingMessage, msg);
+  msg->procedureCode = E1AP_ProcedureCode_id_BCBearerContextRelease;
+  msg->criticality = E1AP_Criticality_reject;
+  msg->value.present = E1AP_InitiatingMessage__value_PR_BCBearerContextReleaseCommand;
+  E1AP_BCBearerContextReleaseCommand_t *out = &msg->value.choice.BCBearerContextReleaseCommand;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextReleaseCommandIEs_t, ie1);
+  ie1->id = E1AP_ProtocolIE_ID_id_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->criticality = E1AP_Criticality_reject;
+  ie1->value.present = E1AP_BCBearerContextReleaseCommandIEs__value_PR_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->value.choice.GNB_CU_CP_MBS_E1AP_ID = id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextReleaseCommandIEs_t, ie2);
+  ie2->id = E1AP_ProtocolIE_ID_id_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->criticality = E1AP_Criticality_reject;
+  ie2->value.present = E1AP_BCBearerContextReleaseCommandIEs__value_PR_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->value.choice.GNB_CU_UP_MBS_E1AP_ID = id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextReleaseCommandIEs_t, ie3);
+  ie3->id = E1AP_ProtocolIE_ID_id_Cause;
+  ie3->criticality = E1AP_Criticality_ignore;
+  ie3->value.present = E1AP_BCBearerContextReleaseCommandIEs__value_PR_Cause;
+  ie3->value.choice.Cause.present = E1AP_Cause_PR_radioNetwork;
+  ie3->value.choice.Cause.choice.radioNetwork = E1AP_CauseRadioNetwork_normal_release;
+  e1ap_encode_send(CPtype, assoc_id, pdu, 0, __func__);
+}
+
+static int e1apCUUP_handle_BC_BEARER_CONTEXT_RELEASE_COMMAND(sctp_assoc_t assoc_id, e1ap_upcp_inst_t *inst, const E1AP_E1AP_PDU_t *pdu)
+{
+  UNUSED(assoc_id);
+  UNUSED(inst);
+  UNUSED(pdu);
+  uint32_t id = 0;
+  const E1AP_BCBearerContextReleaseCommand_t *in = &pdu->choice.initiatingMessage->value.choice.BCBearerContextReleaseCommand;
+  for (int i = 0; i < in->protocolIEs.list.count; i++)
+    if (in->protocolIEs.list.array[i]->id == E1AP_ProtocolIE_ID_id_GNB_CU_CP_MBS_E1AP_ID)
+      id = in->protocolIEs.list.array[i]->value.choice.GNB_CU_CP_MBS_E1AP_ID;
+  e1_bc_bearer_context_release(id);
+  E1AP_E1AP_PDU_t *cpl = calloc_or_fail(1, sizeof(*cpl));
+  cpl->present = E1AP_E1AP_PDU_PR_successfulOutcome;
+  asn1cCalloc(cpl->choice.successfulOutcome, msg);
+  msg->procedureCode = E1AP_ProcedureCode_id_BCBearerContextRelease;
+  msg->criticality = E1AP_Criticality_reject;
+  msg->value.present = E1AP_SuccessfulOutcome__value_PR_BCBearerContextReleaseComplete;
+  E1AP_BCBearerContextReleaseComplete_t *out = &msg->value.choice.BCBearerContextReleaseComplete;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextReleaseCompleteIEs_t, ie1);
+  ie1->id = E1AP_ProtocolIE_ID_id_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->criticality = E1AP_Criticality_reject;
+  ie1->value.present = E1AP_BCBearerContextReleaseCompleteIEs__value_PR_GNB_CU_CP_MBS_E1AP_ID;
+  ie1->value.choice.GNB_CU_CP_MBS_E1AP_ID = id;
+  asn1cSequenceAdd(out->protocolIEs.list, E1AP_BCBearerContextReleaseCompleteIEs_t, ie2);
+  ie2->id = E1AP_ProtocolIE_ID_id_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->criticality = E1AP_Criticality_reject;
+  ie2->value.present = E1AP_BCBearerContextReleaseCompleteIEs__value_PR_GNB_CU_UP_MBS_E1AP_ID;
+  ie2->value.choice.GNB_CU_UP_MBS_E1AP_ID = id;
+  e1ap_encode_send(UPtype, assoc_id, cpl, 0, __func__);
+  return 0;
+}
+
+static int e1apCUCP_handle_BC_BEARER_CONTEXT_RELEASE_COMPLETE(sctp_assoc_t assoc_id, e1ap_upcp_inst_t *inst, const E1AP_E1AP_PDU_t *pdu)
+{
+  UNUSED(assoc_id);
+  UNUSED(inst);
+  UNUSED(pdu);
+  LOG_A(E1AP, "MBS: the CU-UP released the bearer context\n");
+  return 0;
+}
+
+#define E1AP_NUM_MSG_HANDLERS 33
 typedef int (*e1ap_message_processing_t)(sctp_assoc_t assoc_id, e1ap_upcp_inst_t *inst, const E1AP_E1AP_PDU_t *message_p);
 
 /**
@@ -137,7 +331,10 @@ const e1ap_message_processing_t e1ap_message_processing[E1AP_NUM_MSG_HANDLERS][3
     {0, 0, 0}, /* iABPSKNotification */
     {e1apCUUP_handle_BC_BEARER_CONTEXT_SETUP_REQUEST,
      e1apCUCP_handle_BC_BEARER_CONTEXT_SETUP_RESPONSE,
-     0} /* BCBearerContextSetup */
+     0}, /* BCBearerContextSetup */
+    {e1apCUUP_handle_BC_BEARER_CONTEXT_MODIFICATION_REQUEST, e1apCUCP_handle_BC_BEARER_CONTEXT_MODIFICATION_RESPONSE, 0}, /* BCBearerContextModification */
+    {0, 0, 0}, /* BCBearerContextModificationRequired */
+    {e1apCUUP_handle_BC_BEARER_CONTEXT_RELEASE_COMMAND, e1apCUCP_handle_BC_BEARER_CONTEXT_RELEASE_COMPLETE, 0} /* BCBearerContextRelease */
 };
 
 
@@ -809,6 +1006,16 @@ void *E1AP_CUCP_task(void *arg)
 
       case E1AP_BC_BEARER_CONTEXT_SETUP_REQ:
         e1apCUCP_send_BC_BEARER_CONTEXT_SETUP_REQUEST(myInstance, assoc_id, &E1AP_BC_BEARER_CONTEXT_SETUP_REQ(msg));
+        break;
+
+      case E1AP_BC_BEARER_CONTEXT_MOD_REQ:
+        if (assoc_id > 0)
+          e1ap_encode_send(CPtype, assoc_id, encode_bc_bearer_mod_req(&E1AP_BC_BEARER_CONTEXT_MOD_REQ(msg)), 0, __func__);
+        break;
+
+      case E1AP_BC_BEARER_CONTEXT_RELEASE_CMD:
+        if (assoc_id > 0)
+          e1apCUCP_send_BC_BEARER_CONTEXT_RELEASE_COMMAND(assoc_id, E1AP_BC_BEARER_CONTEXT_RELEASE_CMD(msg).gNB_cu_cp_mbs_e1ap_id);
         break;
 
       case E1AP_BEARER_CONTEXT_MODIFICATION_REQ:

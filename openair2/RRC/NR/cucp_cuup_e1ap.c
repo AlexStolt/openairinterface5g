@@ -36,13 +36,23 @@ static void cucp_cuup_bc_bearer_context_setup_e1ap(const e1ap_bc_bearer_setup_re
   itti_send_msg_to_task(TASK_CUCP_E1, 0, msg_p);
 }
 
-/* BC Bearer Context Release (TS 37.483 §8.3.x) is not encoded yet, so a split
- * CU-UP is not told and keeps its tunnel. Nothing reaches the air through it:
- * the DU releases the session all the same. */
+/* BC Bearer Context Release (TS 37.483 §8.3.x): the CU-UP leaves the session's tunnel and releases its MRB */
 static void cucp_cuup_bc_bearer_context_release_e1ap(uint32_t gNB_cu_cp_mbs_e1ap_id)
 {
-  (void)gNB_cu_cp_mbs_e1ap_id;
-  LOG_E(E1AP, "MBS: release of a broadcast bearer context is not supported over E1 yet, the CU-UP keeps its tunnel\n");
+  MessageDef *msg_p = itti_alloc_new_message(TASK_CUCP_E1, 0, E1AP_BC_BEARER_CONTEXT_RELEASE_CMD);
+  msg_p->ittiMsgHeader.originInstance = get_any_cuup();
+  E1AP_BC_BEARER_CONTEXT_RELEASE_CMD(msg_p).gNB_cu_cp_mbs_e1ap_id = gNB_cu_cp_mbs_e1ap_id;
+  itti_send_msg_to_task(TASK_CUCP_E1, 0, msg_p);
+}
+
+/* BC Bearer Context Modification (TS 37.483 §8.3.x): the DU's F1-U tunnel of the session's MRB, for the CU-UP to
+ * create the MRB's PDCP entity on */
+static void cucp_cuup_bc_bearer_context_mod_e1ap(const e1ap_bc_bearer_mod_req_t *req)
+{
+  MessageDef *msg_p = itti_alloc_new_message(TASK_CUCP_E1, 0, E1AP_BC_BEARER_CONTEXT_MOD_REQ);
+  msg_p->ittiMsgHeader.originInstance = get_any_cuup();
+  E1AP_BC_BEARER_CONTEXT_MOD_REQ(msg_p) = *req;
+  itti_send_msg_to_task(TASK_CUCP_E1, 0, msg_p);
 }
 
 static void cucp_cuup_bearer_context_mod_e1ap(sctp_assoc_t assoc_id, const e1ap_bearer_mod_req_t *req)
@@ -79,6 +89,7 @@ void cucp_cuup_message_transfer_e1ap_init(gNB_RRC_INST *rrc) {
   rrc->cucp_cuup.bearer_context_setup = cucp_cuup_bearer_context_setup_e1ap;
   rrc->cucp_cuup.bc_bearer_context_setup = cucp_cuup_bc_bearer_context_setup_e1ap;
   rrc->cucp_cuup.bc_bearer_context_release = cucp_cuup_bc_bearer_context_release_e1ap;
+  rrc->cucp_cuup.bc_bearer_context_mod = cucp_cuup_bc_bearer_context_mod_e1ap;
   rrc->cucp_cuup.bearer_context_mod = cucp_cuup_bearer_context_mod_e1ap;
   rrc->cucp_cuup.bearer_context_mod_confirm = cucp_cuup_bearer_context_mod_confirm_e1ap;
   rrc->cucp_cuup.bearer_context_release = cucp_cuup_bearer_context_release_cmd_e1ap;

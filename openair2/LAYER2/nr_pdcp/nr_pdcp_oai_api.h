@@ -126,10 +126,8 @@ int nr_pdcp_get_num_ues(ue_id_t *ue_list, int len);
 
 /* Hand a broadcast session's payload to its MRB. Shaped as a gtpCallbackSDAP
  * so the broadcast GTP-U tunnel can call it. */
-void nr_pdcp_mbs_cu_add_broadcast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid);
-void nr_pdcp_mbs_cu_release_broadcast_mrb(int mrb_id);
-void nr_pdcp_mbs_cu_add_multicast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid);
-void nr_pdcp_mbs_cu_release_multicast_mrb(int mrb_id);
+void nr_pdcp_mbs_cu_add_mrb(int key, in_addr_t du_addr, teid_t du_teid);
+void nr_pdcp_mbs_cu_release_mrb(int key);
 void nr_pdcp_mbs_set_context(ue_id_t context_id, int mrb_id);
 bool nr_pdcp_mbs_broadcast_deliver(protocol_ctxt_t *ctxt_pP,
                                    const ue_id_t ue_id,

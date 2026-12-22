@@ -1156,55 +1156,42 @@ void nr_pdcp_mbs_set_context(ue_id_t context_id, int mrb_id)
     LOG_I(PDCP, "MBS: broadcast payload of MRB %d will go to PDCP context %lu\n", mrb_id, context_id);
 }
 
-/* A broadcast MRB in a CU (TS 38.473 §8.14.1): its PDCP entity is here, its PTM RLC entity in the DU, which gave the
- * F1-U tunnel to send the PDUs on in its Broadcast Context Setup Response. The PDCP context is the CU's own,
- * NR_PDCP_MBS_CU_CONTEXT_ID(), as the G-RNTI stays in the DU. */
-void nr_pdcp_mbs_cu_add_broadcast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid)
+/* An MBS MRB in a CU-UP behind an F1 split (TS 38.473 §8.14.1, §8.14.6): its PDCP entity is here, its PTM RLC entity
+ * in the DU, which gave the F1-U tunnel to send the PDUs on. key is the MRB of a broadcast session,
+ * NR_PDCP_MBS_MULTICAST_KEY() of it for a multicast one, as the session's NG-U tunnel delivers by it. The PDCP context
+ * is the CU-UP's own, NR_PDCP_MBS_CU_CONTEXT_ID(), as the G-RNTI stays in the DU. */
+void nr_pdcp_mbs_cu_add_mrb(int key, in_addr_t du_addr, teid_t du_teid)
 {
   const f1ap_cudu_inst_t *inst = getCxt(0);
   DevAssert(inst);
-  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(mrb_id);
+  const int mrb_id = NR_PDCP_MBS_KEY_MRB(key);
+  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(key);
   transport_layer_addr_t addr = {.length = sizeof(du_addr) * 8}; /* in bits */
   memcpy(addr.buffer, &du_addr, sizeof(du_addr));
   newGtpuCreateTunnel(inst->gtpInst, context, mrb_id, mrb_id, du_teid, addr, NULL, NULL, NULL);
   nr_pdcp_add_mrb(true, context, mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
-  nr_pdcp_mbs_set_context(context, mrb_id);
-  LOG_I(PDCP, "MBS: broadcast MRB %d to the DU on F1-U TEID 0x%x\n", mrb_id, du_teid);
+  nr_pdcp_mbs_set_context(context, key);
+  LOG_I(PDCP, "MBS: MRB %d to the DU on F1-U TEID 0x%x\n", mrb_id, du_teid);
 }
 
-/* A multicast MRB in a CU: as a broadcast one, on the F1-U tunnel the DU gave in its Multicast Distribution Setup
- * Request, its payload from the session's shared NG-U tunnel keyed by NR_PDCP_MBS_MULTICAST_KEY() */
-void nr_pdcp_mbs_cu_add_multicast_mrb(int mrb_id, in_addr_t du_addr, teid_t du_teid)
+/* releases the MRB of nr_pdcp_mbs_cu_add_mrb(), if there is one: in one node the DU owns the MRB */
+void nr_pdcp_mbs_cu_release_mrb(int key)
 {
-  const f1ap_cudu_inst_t *inst = getCxt(0);
-  DevAssert(inst);
-  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
-  transport_layer_addr_t addr = {.length = sizeof(du_addr) * 8}; /* in bits */
-  memcpy(addr.buffer, &du_addr, sizeof(du_addr));
-  newGtpuCreateTunnel(inst->gtpInst, context, mrb_id, mrb_id, du_teid, addr, NULL, NULL, NULL);
-  nr_pdcp_add_mrb(true, context, mrb_id, 0, NR_MBS_TEST_PDCP_SN_SIZE, NR_MBS_TEST_PDCP_T_REORDERING);
-  nr_pdcp_mbs_set_context(context, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
-  LOG_I(PDCP, "MBS: multicast MRB %d to the DU on F1-U TEID 0x%x\n", mrb_id, du_teid);
-}
-
-void nr_pdcp_mbs_cu_release_multicast_mrb(int mrb_id)
-{
-  const f1ap_cudu_inst_t *inst = getCxt(0);
-  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
-  nr_pdcp_mbs_set_context(0, NR_PDCP_MBS_MULTICAST_KEY(mrb_id));
+  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(key);
+  bool here = false;
+  pthread_mutex_lock(&mbs_bc_lock);
+  for (int i = 0; i < NR_PDCP_MBS_MAX_BROADCAST; i++)
+    if (mbs_bc_contexts[i].context == context)
+      here = true;
+  pthread_mutex_unlock(&mbs_bc_lock);
+  if (!here)
+    return;
+  nr_pdcp_mbs_set_context(0, key);
   nr_pdcp_remove_UE(context);
-  if (inst)
-    newGtpuDeleteOneTunnel(inst->gtpInst, context, mrb_id);
-}
-
-void nr_pdcp_mbs_cu_release_broadcast_mrb(int mrb_id)
-{
   const f1ap_cudu_inst_t *inst = getCxt(0);
-  const ue_id_t context = NR_PDCP_MBS_CU_CONTEXT_ID(mrb_id);
-  nr_pdcp_mbs_set_context(0, mrb_id);
-  nr_pdcp_remove_UE(context);
   if (inst)
-    newGtpuDeleteOneTunnel(inst->gtpInst, context, mrb_id);
+    newGtpuDeleteOneTunnel(inst->gtpInst, context, NR_PDCP_MBS_KEY_MRB(key));
+  LOG_I(PDCP, "MBS: MRB %d released\n", NR_PDCP_MBS_KEY_MRB(key));
 }
 
 /* Hand a broadcast session's payload to its MRB.
