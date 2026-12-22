@@ -23,8 +23,8 @@ This tutorial builds on the [MBS tutorial](MBS_Tutorial.md): same testbed
 (`ci-scripts/yaml_files/5g_rfsimulator_mbs`), core and images. Get
 the code, the core and the images as described there: the core
 `phinetech/open5gs_core:mbs-mc-71802f518` and the gNB and UE
-`phinetech/oai-gnb:mbs-1e282b547d` and `phinetech/oai-nr-ue:mbs-1e282b547d`
-(commit `1e282b547d`, see the MBS tutorial). Older UE images without the
+`phinetech/oai-gnb:mbs-ecd2dc1c3b` and `phinetech/oai-nr-ue:mbs-ecd2dc1c3b`
+(commit `ecd2dc1c3b`, see the MBS tutorial). Older UE images without the
 broadcast HARQ fix can crash when the third UE starts during the movie.
 You need five terminals of at least 80×25 characters. Run all commands from the testbed
 directory:
@@ -40,12 +40,12 @@ they contain:
 
 ```bash
 docker pull phinetech/open5gs_core:mbs-mc-71802f518
-docker pull phinetech/oai-gnb:mbs-1e282b547d
-docker pull phinetech/oai-nr-ue:mbs-1e282b547d
+docker pull phinetech/oai-gnb:mbs-ecd2dc1c3b
+docker pull phinetech/oai-nr-ue:mbs-ecd2dc1c3b
 cat > .env <<'EOF'
 CN_IMG=phinetech/open5gs_core:mbs-mc-71802f518
 REGISTRY=phinetech/
-TAG=mbs-1e282b547d
+TAG=mbs-ecd2dc1c3b
 EOF
 ```
 

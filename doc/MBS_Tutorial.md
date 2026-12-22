@@ -170,20 +170,20 @@ and tell the compose file their names in a `.env` file next to it, which
 
 ```bash
 docker pull phinetech/open5gs_core:mbs-mc-71802f518
-docker pull phinetech/oai-gnb:mbs-1e282b547d
-docker pull phinetech/oai-nr-ue:mbs-1e282b547d
+docker pull phinetech/oai-gnb:mbs-ecd2dc1c3b
+docker pull phinetech/oai-nr-ue:mbs-ecd2dc1c3b
 cat > ~/openairinterface5g/ci-scripts/yaml_files/5g_rfsimulator_mbs/.env <<'EOF'
 CN_IMG=phinetech/open5gs_core:mbs-mc-71802f518
 REGISTRY=phinetech/
-TAG=mbs-1e282b547d
+TAG=mbs-ecd2dc1c3b
 EOF
 ```
 
 To use images of your own instead, remove that `.env`.
 
-They are built from commit `1e282b547d` of the branch `mbs-f1-split` of
+They are built from commit `ecd2dc1c3b` of the branch `mbs-f1-split` of
 https://github.com/phinetech/openairinterface5g, the branch `mbs` of this
-tutorial with MBS across a CU/DU split (F1) added. It contains the
+tutorial with MBS across a CU/DU and a CU-CP/CU-UP split (F1, E1) added. It contains the
 fixes for broadcast under load: one broadcast HARQ process per transport block
 in turn, broadcast reception kept across an RRC re-establishment, and unicast
 slots for the UEs' signalling while broadcast traffic is high (without them
@@ -197,7 +197,7 @@ To build them yourself, check out that commit and build on the shared
 ```bash
 cd ~/openairinterface5g
 git remote add phinetech https://github.com/phinetech/openairinterface5g.git
-git fetch phinetech mbs-f1-split && git checkout 1e282b547d
+git fetch phinetech mbs-f1-split && git checkout ecd2dc1c3b
 docker build . -f docker/Dockerfile.base.ubuntu  --tag ran-base:latest
 docker build . -f docker/Dockerfile.build.ubuntu --tag ran-build:latest
 docker build . -f docker/Dockerfile.gNB.ubuntu   --tag oai-gnb:mbs
